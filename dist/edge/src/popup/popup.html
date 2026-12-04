@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeetCode AutoSync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand">
+        <img src="../../assets/icons/icon-128.png" alt="LeetCode AutoSync" class="brand-icon" />
+        <div>
+          <h1>LeetCode AutoSync</h1>
+          <span id="repo-pill" class="repo-pill offline">GitHub Disconnected</span>
+        </div>
+      </div>
+      <button id="open-dashboard-btn" class="btn-primary" type="button">Dashboard</button>
+    </header>
+
+    <section class="stats-grid" aria-label="Solved statistics">
+      <div class="stat-card">
+        <span class="stat-value" id="stat-total">0</span>
+        <span class="stat-label">Total</span>
+      </div>
+      <div class="stat-card diff-easy">
+        <span class="stat-value" id="stat-easy">0</span>
+        <span class="stat-label">Easy</span>
+      </div>
+      <div class="stat-card diff-medium">
+        <span class="stat-value" id="stat-medium">0</span>
+        <span class="stat-label">Medium</span>
+      </div>
+      <div class="stat-card diff-hard">
+        <span class="stat-value" id="stat-hard">0</span>
+        <span class="stat-label">Hard</span>
+      </div>
+    </section>
+
+    <section id="retry-banner" class="retry-banner hidden">
+      <span id="retry-text">0 pending uploads</span>
+      <button id="retry-now-btn" class="btn-small" type="button">Retry</button>
+    </section>
+
+    <section class="card current-problem" id="current-problem-card">
+      <div class="card-head">
+        <h2>Current Problem</h2>
+        <label class="switch" title="Auto-Sync Accepted Solutions">
+          <input type="checkbox" id="autosync-toggle" checked />
+          <span>Auto</span>
+        </label>
+      </div>
+      <div id="current-problem-body" class="empty-note">
+        Open a LeetCode problem to inspect its DSA topic classification.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Recent Activity</h2>
+        <span id="browser-badge" class="browser-badge">WebExtension</span>
+      </div>
+      <ul id="recent-logs-list" class="logs-list">
+        <li class="empty-note">No sync events recorded yet.</li>
+      </ul>
+    </section>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

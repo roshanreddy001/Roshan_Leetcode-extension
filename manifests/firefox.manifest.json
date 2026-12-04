@@ -1,0 +1,17 @@
+{
+  "background": {
+    "scripts": [
+      "src/background/service-worker.js"
+    ],
+    "type": "module"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "leetcode-autosync@dsa-tools.dev",
+      "strict_min_version": "112.0"
+    },
+    "gecko_android": {
+      "strict_min_version": "120.0"
+    }
+  }
+}

@@ -1,0 +1,761 @@
+import { DSA_TOPICS, SPECIALIZED_TRACKS } from './constants.js';
+import { normalizeDifficulty } from './file-formatter.js';
+
+export const DEFAULT_MASTERY_CONFIG = {
+  difficultyWeights: {
+    Easy: 1,
+    Medium: 3,
+    Hard: 5,
+  },
+  targetPoints: 100,
+  importanceWeights: {
+    Critical: 1.5,
+    High: 1.2,
+    Medium: 1.0,
+  },
+  topicImportance: {
+    arrays: 'Critical',
+    strings: 'Critical',
+    hashing: 'Critical',
+    'two-pointers': 'Critical',
+    'sliding-window': 'Critical',
+    'binary-search': 'Critical',
+    'linked-list': 'Critical',
+    trees: 'Critical',
+    graphs: 'Critical',
+    'bfs-and-dfs': 'Critical',
+    'dynamic-programming': 'Critical',
+    'prefix-sum': 'High',
+    sorting: 'High',
+    stack: 'High',
+    queue: 'High',
+    'monotonic-stack': 'High',
+    'heap-priority-queue': 'High',
+    recursion: 'High',
+    backtracking: 'High',
+    'binary-search-trees': 'High',
+    greedy: 'High',
+    intervals: 'High',
+    'design-data-structures': 'High',
+    trie: 'Medium',
+    'topological-sorting': 'Medium',
+    'union-find-dsu': 'Medium',
+    'bit-manipulation': 'Medium',
+    'math-and-number-theory': 'Medium',
+    matrix: 'Medium',
+  },
+  // Ordered highest -> lowest; ALL conditions in a tier are mandatory.
+  tiers: [
+    { level: 'Hero', minTotal: 45, minPoints: 85, minMedium: 20, minHard: 10, minHardRatio: 0.15 },
+    { level: 'Master', minTotal: 30, minPoints: 65, minMedium: 15, minHard: 5, minHardRatio: 0.12 },
+    { level: 'Proficient', minTotal: 18, minPoints: 40, minMedium: 8, minHard: 2, minHardRatio: 0.08 },
+    { level: 'Developing', minTotal: 8, minPoints: 15, minMedium: 3, minHard: 0, minHardRatio: 0 },
+    { level: 'Beginner', minTotal: 1, minPoints: 0, minMedium: 0, minHard: 0, minHardRatio: 0 },
+  ],
+};
+
+function isAcceptedSyncedSubmission(sub) {
+  if (!sub) return false;
+  if (sub.syncStatus && sub.syncStatus !== 'synced') return false;
+  if (sub.isAccepted === false) return false;
+  if (sub.statusCode != null && Number(sub.statusCode) !== 10) return false;
+  if (sub.statusMsg && String(sub.statusMsg).toLowerCase() !== 'accepted') return false;
+  return true;
+}
+
+/**
+ * Deduplicates accepted, synced submissions into unique solved problems (latest submission wins for metadata).
+ * Guarantees each unique problem belongs to a single primary topic without duplicate-assignment inflation.
+ */
+export function buildUniqueProblemsMap(submissions = []) {
+  const map = new Map();
+  for (const sub of submissions) {
+    if (!isAcceptedSyncedSubmission(sub)) continue;
+    const key = (sub.slug || sub.title || String(sub.number || '')).toLowerCase().trim();
+    if (!key) continue;
+
+    const existing = map.get(key);
+    const difficulty = normalizeDifficulty(sub.difficulty);
+    if (!existing) {
+      map.set(key, {
+        slug: sub.slug,
+        number: sub.number,
+        title: sub.title,
+        difficulty,
+        primaryTopicId: sub.primaryTopicId || 'arrays',
+        primaryTopicLabel: sub.primaryTopicLabel || 'Arrays',
+        secondaryTopics: sub.secondaryTopics || [],
+        languages: [sub.languageLabel || sub.language],
+        versions: [sub],
+        latestAt: sub.syncedAt || sub.submittedAt || new Date().toISOString(),
+        latestFilePath: sub.filePath,
+        latestRuntime: sub.runtime || null,
+        latestRuntimePercentile: sub.runtimePercentile ?? null,
+        latestMemory: sub.memory || null,
+        latestMemoryPercentile: sub.memoryPercentile ?? null,
+        url: sub.url || `https://leetcode.com/problems/${sub.slug}/`,
+      });
+    } else {
+      const langLabel = sub.languageLabel || sub.language;
+      if (langLabel && !existing.languages.includes(langLabel)) {
+        existing.languages.push(langLabel);
+      }
+      existing.versions.push(sub);
+      const subTime = new Date(sub.syncedAt || sub.submittedAt || 0).getTime();
+      const prevTime = new Date(existing.latestAt || 0).getTime();
+      if (subTime >= prevTime) {
+        existing.latestAt = sub.syncedAt || sub.submittedAt;
+        existing.difficulty = difficulty;
+        existing.primaryTopicId = sub.primaryTopicId || existing.primaryTopicId;
+        existing.primaryTopicLabel = sub.primaryTopicLabel || existing.primaryTopicLabel;
+        existing.latestFilePath = sub.filePath || existing.latestFilePath;
+        existing.latestRuntime = sub.runtime || existing.latestRuntime;
+        existing.latestRuntimePercentile =
+          sub.runtimePercentile ?? existing.latestRuntimePercentile;
+        existing.latestMemory = sub.memory || existing.latestMemory;
+        existing.latestMemoryPercentile = sub.memoryPercentile ?? existing.latestMemoryPercentile;
+      }
+    }
+  }
+  return map;
+}
+
+export function computeOverviewStats(submissions = []) {
+  const uniqueMap = buildUniqueProblemsMap(submissions);
+  const problems = Array.from(uniqueMap.values());
+  const byDifficulty = { Easy: 0, Medium: 0, Hard: 0 };
+  const byLanguage = {};
+
+  for (const p of problems) {
+    byDifficulty[p.difficulty] = (byDifficulty[p.difficulty] || 0) + 1;
+    for (const lang of p.languages) {
+      byLanguage[lang] = (byLanguage[lang] || 0) + 1;
+    }
+  }
+
+  return {
+    totalSolved: problems.length,
+    totalSubmissionsSynced: submissions.filter(isAcceptedSyncedSubmission).length,
+    easy: byDifficulty.Easy,
+    medium: byDifficulty.Medium,
+    hard: byDifficulty.Hard,
+    byLanguage,
+    problems,
+  };
+}
+
+function mergeMasteryConfig(customConfig = {}) {
+  return {
+    difficultyWeights: {
+      ...DEFAULT_MASTERY_CONFIG.difficultyWeights,
+      ...(customConfig.difficultyWeights || {}),
+    },
+    targetPoints: customConfig.targetPoints ?? DEFAULT_MASTERY_CONFIG.targetPoints,
+    importanceWeights: {
+      ...DEFAULT_MASTERY_CONFIG.importanceWeights,
+      ...(customConfig.importanceWeights || {}),
+    },
+    topicImportance: {
+      ...DEFAULT_MASTERY_CONFIG.topicImportance,
+      ...(customConfig.topicImportance || {}),
+    },
+    tiers: Array.isArray(customConfig.tiers) ? customConfig.tiers : DEFAULT_MASTERY_CONFIG.tiers,
+  };
+}
+
+function meetsTier(stats, tier) {
+  const hardRatio = stats.total > 0 ? stats.hard / stats.total : 0;
+  return (
+    stats.total >= tier.minTotal &&
+    stats.weightedScore >= tier.minPoints &&
+    stats.medium >= tier.minMedium &&
+    stats.hard >= tier.minHard &&
+    hardRatio + 1e-12 >= (tier.minHardRatio || 0)
+  );
+}
+
+function computeNextTierInfo(stats, tiers, difficultyWeights) {
+  // Tiers are ordered Hero -> Beginner; find current index
+  const currentIdx = tiers.findIndex((t) => meetsTier(stats, t));
+  if (currentIdx === 0) {
+    return null; // Already Hero
+  }
+  const nextTier = currentIdx === -1 ? tiers[tiers.length - 1] : tiers[currentIdx - 1];
+
+  const mediumNeeded = Math.max(0, nextTier.minMedium - stats.medium);
+  const hardCountNeeded = Math.max(0, nextTier.minHard - stats.hard);
+  const r = nextTier.minHardRatio || 0;
+  let hardForRatio = 0;
+  if (r > 0 && r < 1) {
+    const byCurrentTotal = Math.ceil((r * stats.total - stats.hard) / (1 - r) - 1e-12);
+    const byMinTotal = Math.ceil(r * nextTier.minTotal - stats.hard - 1e-12);
+    hardForRatio = Math.max(0, byCurrentTotal, byMinTotal);
+  }
+  const hardNeeded = Math.max(hardCountNeeded, hardForRatio);
+
+  const totalAfterMH = stats.total + mediumNeeded + hardNeeded;
+  const pointsAfterMH =
+    stats.weightedScore +
+    mediumNeeded * difficultyWeights.Medium +
+    hardNeeded * difficultyWeights.Hard;
+
+  const extraTotalNeeded = Math.max(0, nextTier.minTotal - totalAfterMH);
+  const extraPointsNeeded = Math.max(0, nextTier.minPoints - pointsAfterMH);
+  const easyWeight = Math.max(1, difficultyWeights.Easy || 1);
+  const easyNeeded = Math.max(extraTotalNeeded, Math.ceil(extraPointsNeeded / easyWeight));
+
+  return {
+    level: nextTier.level,
+    requirements: {
+      minTotal: nextTier.minTotal,
+      minPoints: nextTier.minPoints,
+      minMedium: nextTier.minMedium,
+      minHard: nextTier.minHard,
+      minHardRatioPercent: Math.round((nextTier.minHardRatio || 0) * 100),
+    },
+    remaining: {
+      total: Math.max(0, nextTier.minTotal - stats.total),
+      points: Math.max(0, nextTier.minPoints - stats.weightedScore),
+      easy: easyNeeded,
+      medium: mediumNeeded,
+      hard: hardNeeded,
+    },
+  };
+}
+
+/**
+ * Computes strict difficulty-weighted Topic Mastery across all 29 DSA categories,
+ * overall importance-weighted DSA readiness, separate topic coverage, and next-tier gaps.
+ */
+export function computeTopicMastery(submissions = [], customConfig = {}) {
+  const cfg = mergeMasteryConfig(customConfig);
+  const uniqueMap = buildUniqueProblemsMap(submissions);
+
+  const counts = Object.fromEntries(
+    DSA_TOPICS.map((t) => {
+      const importance = cfg.topicImportance[t.id] || 'Medium';
+      const importanceWeight = cfg.importanceWeights[importance] ?? 1.0;
+      return [
+        t.id,
+        {
+          ...t,
+          importance,
+          importanceWeight,
+          easy: 0,
+          medium: 0,
+          hard: 0,
+          total: 0,
+          weightedScore: 0,
+          easyPercent: 0,
+          mediumPercent: 0,
+          hardPercent: 0,
+          hardRatio: 0,
+          hardRatioPercent: 0,
+          masteryLevel: 'Unexplored',
+          masteryPercent: 0,
+          nextTier: null,
+        },
+      ];
+    })
+  );
+
+  for (const problem of uniqueMap.values()) {
+    const entry = counts[problem.primaryTopicId];
+    if (!entry) continue;
+    entry.total += 1;
+    if (problem.difficulty === 'Easy') {
+      entry.easy += 1;
+      entry.weightedScore += cfg.difficultyWeights.Easy;
+    } else if (problem.difficulty === 'Medium') {
+      entry.medium += 1;
+      entry.weightedScore += cfg.difficultyWeights.Medium;
+    } else {
+      entry.hard += 1;
+      entry.weightedScore += cfg.difficultyWeights.Hard;
+    }
+  }
+
+  const tierCounts = {
+    Unexplored: 0,
+    Beginner: 0,
+    Developing: 0,
+    Proficient: 0,
+    Master: 0,
+    Hero: 0,
+  };
+
+  let weightedReadinessNumerator = 0;
+  let weightedReadinessDenominator = 0;
+  let coveredTopicsCount = 0;
+
+  const topics = DSA_TOPICS.map((t) => {
+    const entry = counts[t.id];
+    const pct = Math.min(
+      100,
+      Math.round((entry.weightedScore / Math.max(1, cfg.targetPoints)) * 100)
+    );
+    const matchedTier = cfg.tiers.find((tier) => meetsTier(entry, tier));
+    const level = matchedTier ? matchedTier.level : 'Unexplored';
+
+    const easyPercent = entry.total > 0 ? Math.round((entry.easy / entry.total) * 1000) / 10 : 0;
+    const mediumPercent =
+      entry.total > 0 ? Math.round((entry.medium / entry.total) * 1000) / 10 : 0;
+    const hardPercent = entry.total > 0 ? Math.round((entry.hard / entry.total) * 1000) / 10 : 0;
+    const hardRatio = entry.total > 0 ? entry.hard / entry.total : 0;
+    const hardRatioPercent = Math.round(hardRatio * 1000) / 10;
+
+    tierCounts[level] = (tierCounts[level] || 0) + 1;
+    if (entry.total > 0) coveredTopicsCount += 1;
+
+    weightedReadinessNumerator += pct * entry.importanceWeight;
+    weightedReadinessDenominator += entry.importanceWeight;
+
+    const enriched = {
+      ...entry,
+      easyPercent,
+      mediumPercent,
+      hardPercent,
+      hardRatio,
+      hardRatioPercent,
+      masteryPercent: pct,
+      masteryLevel: level,
+      nextTier: computeNextTierInfo(entry, cfg.tiers, cfg.difficultyWeights),
+    };
+    return enriched;
+  });
+
+  const overallReadinessPercent =
+    weightedReadinessDenominator > 0
+      ? Math.round((weightedReadinessNumerator / weightedReadinessDenominator) * 10) / 10
+      : 0;
+  const totalTopicsCount = DSA_TOPICS.length;
+  const coveragePercent =
+    totalTopicsCount > 0 ? Math.round((coveredTopicsCount / totalTopicsCount) * 1000) / 10 : 0;
+
+  const practiced = topics.filter((t) => t.total > 0);
+  const strongest = [...practiced].sort((a, b) => b.weightedScore - a.weightedScore).slice(0, 5);
+  const weakest = [...topics]
+    .sort((a, b) => a.weightedScore - b.weightedScore || b.importanceWeight - a.importanceWeight)
+    .slice(0, 5);
+
+  return {
+    topics,
+    strongest,
+    weakest,
+    overallReadinessPercent,
+    coveredTopicsCount,
+    totalTopicsCount,
+    coveragePercent,
+    tierCounts,
+    config: cfg,
+  };
+}
+
+export const DEFAULT_SPECIALIZED_TRACKS_CONFIG = {
+  database: {
+    readinessLabel: 'SQL & Query Readiness',
+    totalAvailable: 323,
+    difficultyWeights: { Easy: 1, Medium: 3, Hard: 5 },
+    targetPoints: 100,
+    tiers: [
+      { level: 'Hero', minTotal: 45, minPoints: 85, minMedium: 20, minHard: 10, minHardRatio: 0.15 },
+      { level: 'Master', minTotal: 30, minPoints: 65, minMedium: 15, minHard: 5, minHardRatio: 0.12 },
+      { level: 'Proficient', minTotal: 18, minPoints: 40, minMedium: 8, minHard: 2, minHardRatio: 0.08 },
+      { level: 'Developing', minTotal: 8, minPoints: 15, minMedium: 3, minHard: 0, minHardRatio: 0 },
+      { level: 'Beginner', minTotal: 1, minPoints: 0, minMedium: 0, minHard: 0, minHardRatio: 0 },
+    ],
+  },
+  'bash-shell': {
+    readinessLabel: 'Shell Scripting Readiness',
+    totalAvailable: 4,
+    difficultyWeights: { Easy: 1, Medium: 3, Hard: 5 },
+    targetPoints: 8,
+    tiers: [
+      { level: 'Hero', minTotal: 4, minPoints: 8, minMedium: 2, minHard: 0, minHardRatio: 0 },
+      { level: 'Master', minTotal: 4, minPoints: 6, minMedium: 1, minHard: 0, minHardRatio: 0 },
+      { level: 'Proficient', minTotal: 3, minPoints: 5, minMedium: 1, minHard: 0, minHardRatio: 0 },
+      { level: 'Developing', minTotal: 2, minPoints: 2, minMedium: 0, minHard: 0, minHardRatio: 0 },
+      { level: 'Beginner', minTotal: 1, minPoints: 0, minMedium: 0, minHard: 0, minHardRatio: 0 },
+    ],
+  },
+  javascript: {
+    readinessLabel: 'JavaScript Runtime Readiness',
+    totalAvailable: 67,
+    difficultyWeights: { Easy: 1, Medium: 3, Hard: 5 },
+    targetPoints: 65,
+    tiers: [
+      { level: 'Hero', minTotal: 35, minPoints: 65, minMedium: 18, minHard: 3, minHardRatio: 0.08 },
+      { level: 'Master', minTotal: 24, minPoints: 45, minMedium: 12, minHard: 2, minHardRatio: 0.07 },
+      { level: 'Proficient', minTotal: 14, minPoints: 24, minMedium: 6, minHard: 1, minHardRatio: 0.05 },
+      { level: 'Developing', minTotal: 6, minPoints: 10, minMedium: 2, minHard: 0, minHardRatio: 0 },
+      { level: 'Beginner', minTotal: 1, minPoints: 0, minMedium: 0, minHard: 0, minHardRatio: 0 },
+    ],
+  },
+};
+
+/**
+ * Computes individual mastery and readiness metrics for Database, Bash / Shell, and JavaScript
+ * completely independent from the 29-topic DSA Mastery block.
+ */
+export function computeSpecializedTracksMastery(submissions = [], customTrackConfigs = {}) {
+  const uniqueMap = buildUniqueProblemsMap(submissions);
+  const trackById = new Map(
+    SPECIALIZED_TRACKS.map((track) => {
+      const defaults = DEFAULT_SPECIALIZED_TRACKS_CONFIG[track.id];
+      const override = customTrackConfigs[track.id] || {};
+      const cfg = {
+        readinessLabel: override.readinessLabel || defaults.readinessLabel,
+        totalAvailable: override.totalAvailable ?? defaults.totalAvailable ?? track.totalAvailable ?? 0,
+        difficultyWeights: {
+          ...defaults.difficultyWeights,
+          ...(override.difficultyWeights || {}),
+        },
+        targetPoints: override.targetPoints ?? defaults.targetPoints,
+        tiers: Array.isArray(override.tiers) ? override.tiers : defaults.tiers,
+      };
+      return [
+        track.id,
+        {
+          ...track,
+          ...cfg,
+          easy: 0,
+          medium: 0,
+          hard: 0,
+          total: 0,
+          weightedScore: 0,
+        },
+      ];
+    })
+  );
+
+  for (const problem of uniqueMap.values()) {
+    const entry = trackById.get(problem.primaryTopicId);
+    if (!entry) continue;
+    entry.total += 1;
+    if (problem.difficulty === 'Easy') {
+      entry.easy += 1;
+      entry.weightedScore += entry.difficultyWeights.Easy;
+    } else if (problem.difficulty === 'Medium') {
+      entry.medium += 1;
+      entry.weightedScore += entry.difficultyWeights.Medium;
+    } else {
+      entry.hard += 1;
+      entry.weightedScore += entry.difficultyWeights.Hard;
+    }
+  }
+
+  let totalSolved = 0;
+  let coveredTracksCount = 0;
+  let readinessSum = 0;
+
+  const tracks = SPECIALIZED_TRACKS.map((t) => {
+    const entry = trackById.get(t.id);
+    const readinessPercent = Math.min(
+      100,
+      Math.round((entry.weightedScore / Math.max(1, entry.targetPoints)) * 100)
+    );
+    const matchedTier = entry.tiers.find((tier) => meetsTier(entry, tier));
+    const masteryLevel = matchedTier ? matchedTier.level : 'Unexplored';
+
+    const easyPercent = entry.total > 0 ? Math.round((entry.easy / entry.total) * 1000) / 10 : 0;
+    const mediumPercent =
+      entry.total > 0 ? Math.round((entry.medium / entry.total) * 1000) / 10 : 0;
+    const hardPercent = entry.total > 0 ? Math.round((entry.hard / entry.total) * 1000) / 10 : 0;
+    const hardRatio = entry.total > 0 ? entry.hard / entry.total : 0;
+    const hardRatioPercent = Math.round(hardRatio * 1000) / 10;
+
+    totalSolved += entry.total;
+    if (entry.total > 0) coveredTracksCount += 1;
+    readinessSum += readinessPercent;
+
+    const poolCoveragePercent =
+      entry.totalAvailable > 0
+        ? Math.min(100, Math.round((entry.total / entry.totalAvailable) * 1000) / 10)
+        : 0;
+
+    return {
+      ...entry,
+      easyPercent,
+      mediumPercent,
+      hardPercent,
+      hardRatio,
+      hardRatioPercent,
+      poolCoveragePercent,
+      readinessPercent,
+      masteryPercent: readinessPercent,
+      masteryLevel,
+      nextTier: computeNextTierInfo(entry, entry.tiers, entry.difficultyWeights),
+    };
+  });
+
+  return {
+    tracks,
+    totalSolved,
+    coveredTracksCount,
+    totalTracksCount: tracks.length,
+    overallTrackReadinessPercent:
+      tracks.length > 0 ? Math.round((readinessSum / tracks.length) * 10) / 10 : 0,
+  };
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function groupSubmissionsByDate(submissions = []) {
+  const dailyMap = new Map();
+  for (const sub of submissions) {
+    if (sub.syncStatus && sub.syncStatus !== 'synced') continue;
+    const rawDate = sub.syncedAt || sub.submittedAt;
+    if (!rawDate) continue;
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) continue;
+    const key = toLocalDateKey(d);
+    if (!dailyMap.has(key)) dailyMap.set(key, new Map());
+
+    const problemKey = (sub.slug || sub.title || String(sub.number || sub.id || '')).toLowerCase();
+    if (!problemKey) continue;
+
+    const dayProblems = dailyMap.get(key);
+    const lang = sub.languageLabel || sub.language || '';
+    const existing = dayProblems.get(problemKey);
+    if (!existing) {
+      dayProblems.set(problemKey, {
+        number: sub.number || '',
+        title: sub.title || sub.slug,
+        slug: sub.slug,
+        difficulty: normalizeDifficulty(sub.difficulty),
+        language: lang,
+        languages: lang ? [lang] : [],
+      });
+    } else if (lang && !existing.languages.includes(lang)) {
+      existing.languages.push(lang);
+      existing.language = existing.languages.join(', ');
+    }
+  }
+
+  const normalized = new Map();
+  for (const [dateKey, probMap] of dailyMap.entries()) {
+    normalized.set(dateKey, Array.from(probMap.values()));
+  }
+  return normalized;
+}
+
+/**
+ * Builds a daily contribution calendar for the last `days` days (default 182 = 26 weeks),
+ * including week columns, month/year headers, and per-day problem metadata.
+ */
+export function buildContributionCalendar(submissions = [], days = 182, now = new Date()) {
+  const dailyMap = groupSubmissionsByDate(submissions);
+
+  const cells = [];
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (let offset = days - 1; offset >= 0; offset--) {
+    const d = new Date(end);
+    d.setDate(end.getDate() - offset);
+    const dateKey = toLocalDateKey(d);
+    const problems = dailyMap.get(dateKey) || [];
+    const count = problems.length;
+    cells.push({
+      date: dateKey,
+      year: d.getFullYear(),
+      month: d.getMonth(),
+      monthShort: SHORT_MONTHS[d.getMonth()],
+      dayOfMonth: d.getDate(),
+      dayName: SHORT_DAYS[d.getDay()],
+      dayOfWeek: d.getDay(),
+      count,
+      level: count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 5 ? 3 : 4,
+      problems,
+    });
+  }
+
+  // Group into calendar week columns (Sunday-Saturday) so month & day axes align accurately
+  const weeks = [];
+  let currentWeek = new Array(7).fill(null);
+  for (const cell of cells) {
+    if (cell.dayOfWeek === 0 && currentWeek.some((c) => c !== null)) {
+      weeks.push(currentWeek);
+      currentWeek = new Array(7).fill(null);
+    }
+    currentWeek[cell.dayOfWeek] = cell;
+  }
+  if (currentWeek.some((c) => c !== null)) {
+    weeks.push(currentWeek);
+  }
+
+  let lastMonthKey = '';
+  const monthLabels = weeks.map((week) => {
+    const firstValid = week.find(Boolean);
+    if (!firstValid) return '';
+    const mKey = `${firstValid.year}-${firstValid.month}`;
+    if (mKey !== lastMonthKey) {
+      lastMonthKey = mKey;
+      return firstValid.month === 0 ? `${firstValid.monthShort} ${firstValid.year}` : firstValid.monthShort;
+    }
+    return '';
+  });
+
+  // Compute streaks from all recorded days
+  let currentStreak = 0;
+  let longestStreak = 0;
+  let running = 0;
+
+  for (const cell of cells) {
+    if (cell.count > 0) {
+      running += 1;
+      if (running > longestStreak) longestStreak = running;
+    } else {
+      running = 0;
+    }
+  }
+
+  // Current streak counts backwards from today (or yesterday if today has 0 yet)
+  for (let i = cells.length - 1; i >= 0; i--) {
+    if (cells[i].count > 0) {
+      currentStreak += 1;
+    } else if (i === cells.length - 1) {
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  const activeDays = cells.filter((c) => c.count > 0).length;
+  return { cells, weeks, monthLabels, currentStreak, longestStreak, activeDays };
+}
+
+/**
+ * Builds a full Month & Date calendar view for a given year & month (0-indexed).
+ */
+export function buildMonthlyCalendar(submissions = [], year, month) {
+  const now = new Date();
+  const targetYear = Number.isInteger(year) ? year : now.getFullYear();
+  const targetMonth = Number.isInteger(month) ? month : now.getMonth();
+  const dailyMap = groupSubmissionsByDate(submissions);
+
+  const firstDay = new Date(targetYear, targetMonth, 1);
+  const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const startDayOfWeek = firstDay.getDay();
+  const todayKey = toLocalDateKey(now);
+
+  const days = [];
+  let totalInMonth = 0;
+
+  for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+    const d = new Date(targetYear, targetMonth, dayNum);
+    const dateKey = toLocalDateKey(d);
+    const problems = dailyMap.get(dateKey) || [];
+    const count = problems.length;
+    totalInMonth += count;
+    days.push({
+      dateKey,
+      dayNumber: dayNum,
+      dayOfWeek: d.getDay(),
+      dayName: SHORT_DAYS[d.getDay()],
+      monthName: MONTH_NAMES[targetMonth],
+      year: targetYear,
+      count,
+      level: count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 5 ? 3 : 4,
+      isToday: dateKey === todayKey,
+      problems,
+    });
+  }
+
+  return {
+    year: targetYear,
+    month: targetMonth,
+    monthName: MONTH_NAMES[targetMonth],
+    daysInMonth,
+    startDayOfWeek,
+    totalInMonth,
+    days,
+  };
+}
+
+function toLocalDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseNumericMetric(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const match = String(raw).match(/[\d.]+/);
+  return match ? Number.parseFloat(match[0]) : null;
+}
+
+export function computePerformanceMetrics(submissions = []) {
+  const valid = submissions
+    .filter((s) => (!s.syncStatus || s.syncStatus === 'synced') && (s.runtime || s.memory))
+    .map((s) => ({
+      id: s.submissionId || s.id,
+      slug: s.slug,
+      title: s.title,
+      number: s.number,
+      language: s.languageLabel || s.language,
+      runtimeMs: parseNumericMetric(s.runtime),
+      runtimePercentile: s.runtimePercentile ?? null,
+      memoryMb: parseNumericMetric(s.memory),
+      memoryPercentile: s.memoryPercentile ?? null,
+      syncedAt: s.syncedAt || s.submittedAt,
+    }));
+
+  const runtimeBeatVals = valid.map((v) => v.runtimePercentile).filter((v) => v != null);
+  const memoryBeatVals = valid.map((v) => v.memoryPercentile).filter((v) => v != null);
+
+  const avgRuntimeBeat =
+    runtimeBeatVals.length > 0
+      ? Number((runtimeBeatVals.reduce((a, b) => a + b, 0) / runtimeBeatVals.length).toFixed(1))
+      : null;
+  const avgMemoryBeat =
+    memoryBeatVals.length > 0
+      ? Number((memoryBeatVals.reduce((a, b) => a + b, 0) / memoryBeatVals.length).toFixed(1))
+      : null;
+
+  return {
+    entries: valid.slice(-30).reverse(),
+    avgRuntimeBeat,
+    avgMemoryBeat,
+    measuredCount: valid.length,
+  };
+}
+
+export function buildRevisionList(submissions = [], revisions = {}, now = new Date()) {
+  const uniqueMap = buildUniqueProblemsMap(submissions);
+  const nowMs = now.getTime();
+  const items = [];
+
+  for (const problem of uniqueMap.values()) {
+    const rev = revisions[problem.slug] || null;
+    if (!rev || !rev.flagged) continue;
+    const nextMs = rev.nextReviewAt ? new Date(rev.nextReviewAt).getTime() : 0;
+    items.push({
+      ...problem,
+      flagged: true,
+      notes: rev.notes || '',
+      reviewCount: rev.reviewCount || 0,
+      lastReviewedAt: rev.lastReviewedAt || null,
+      nextReviewAt: rev.nextReviewAt || null,
+      isDue: !nextMs || nextMs <= nowMs,
+    });
+  }
+
+  return items.sort((a, b) => Number(b.isDue) - Number(a.isDue));
+}

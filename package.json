@@ -1,0 +1,22 @@
+{
+  "name": "leetcode-autosync",
+  "version": "1.0.0",
+  "description": "Cross-browser WebExtension (Chrome, Edge, Brave, Opera, Firefox, Safari) that automatically organizes accepted LeetCode solutions into GitHub by DSA topic and difficulty.",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.js",
+    "verify": "npm run icons && npm run build && npm test"
+  },
+  "keywords": [
+    "leetcode",
+    "github",
+    "chrome-extension",
+    "firefox-addon",
+    "safari-web-extension",
+    "manifest-v3",
+    "dsa"
+  ],
+  "license": "MIT"
+}
