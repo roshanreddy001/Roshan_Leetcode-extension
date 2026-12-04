@@ -1098,11 +1098,11 @@ function bindEvents() {
         showToast(res?.error || res?.message || 'Scaffold initialization failed', true);
         return;
       }
-      showToast('Initialized all 29 DSA folders & README.md on GitHub!');
+      showToast('Initialized all 29 DSA + Database/Bash/JS folders & README.md on GitHub!');
       await loadState();
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Initialize 29 DSA Folders & README';
+      btn.textContent = 'Initialize All DSA & Track Folders + README';
     }
   });
 

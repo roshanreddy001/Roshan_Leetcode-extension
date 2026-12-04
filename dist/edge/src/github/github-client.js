@@ -1,4 +1,4 @@
-import { DIFFICULTIES, DSA_TOPICS } from '../shared/constants.js';
+import { ALL_TOPICS, DIFFICULTIES } from '../shared/constants.js';
 import { getDifficultyFolderName, getTopicFolderName } from '../shared/file-formatter.js';
 import {
   generateConfigurationDoc,
@@ -340,13 +340,14 @@ export class GitHubClient {
   }
 
   /**
-   * Scaffolds the complete 29 DSA topic x 3 difficulty folder hierarchy + documentation in one commit.
+   * Scaffolds the complete 29 DSA topics + 3 specialized tracks (Database, Bash and Shell, JavaScript)
+   * x 3 difficulty folders + documentation in one commit.
    */
   async initializeDsaScaffold({ owner, repo, branch = 'main', settings = {}, submissions = [] }) {
     const folderStyle = settings.folderStyle || 'title';
     const files = [];
 
-    for (const topic of DSA_TOPICS) {
+    for (const topic of ALL_TOPICS) {
       const topicDir = getTopicFolderName(topic, folderStyle);
       for (const diff of DIFFICULTIES) {
         const diffDir = getDifficultyFolderName(diff, folderStyle);

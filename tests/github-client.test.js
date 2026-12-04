@@ -74,10 +74,13 @@ describe('GitHubClient REST & Git Data API', () => {
     assert.equal(calls.filter((c) => c.url.endsWith('/git/blobs')).length, 0);
     const treeCall = calls.find((c) => c.url.endsWith('/git/trees') && c.method === 'POST');
     assert.ok(treeCall);
-    // 29 topics * 3 difficulties = 87 .gitkeep + README.md + CONFIGURATION.md + metadata.json = 90 files
-    assert.equal(treeCall.body.tree.length, 90);
+    // (29 DSA + 3 specialized tracks) * 3 difficulties = 96 .gitkeep + README.md + CONFIGURATION.md + metadata.json = 99 files
+    assert.equal(treeCall.body.tree.length, 99);
     assert.ok(treeCall.body.tree.some((item) => item.path === 'Arrays/Easy/.gitkeep' && item.content === ''));
     assert.ok(treeCall.body.tree.some((item) => item.path === 'Dynamic Programming/Hard/.gitkeep'));
+    assert.ok(treeCall.body.tree.some((item) => item.path === 'Database/Easy/.gitkeep'));
+    assert.ok(treeCall.body.tree.some((item) => item.path === 'Bash and Shell/Medium/.gitkeep'));
+    assert.ok(treeCall.body.tree.some((item) => item.path === 'JavaScript/Hard/.gitkeep'));
     assert.ok(treeCall.body.tree.some((item) => item.path === 'README.md'));
     assert.ok(treeCall.body.tree.some((item) => item.path === 'CONFIGURATION.md'));
     assert.ok(treeCall.body.tree.some((item) => item.path === '.leetcode-autosync/metadata.json'));
