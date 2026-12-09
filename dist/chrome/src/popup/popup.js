@@ -1,5 +1,5 @@
 import { browserAPI, detectBrowserFamily } from '../shared/browser-api.js';
-import { computeOverviewStats } from '../shared/analytics.js';
+import { buildRevisionList, computeOverviewStats } from '../shared/analytics.js';
 import { DSA_TOPICS, SPECIALIZED_TRACKS } from '../shared/constants.js';
 import { StorageManager } from '../shared/storage.js';
 
@@ -14,14 +14,16 @@ async function initPopup() {
     window.close();
   });
 
-  const [settings, auth, currentProblem, submissions, retryQueue, syncLogs] = await Promise.all([
-    storage.getSettings(),
-    storage.getGitHubAuth(),
-    storage.getCurrentProblem(),
-    storage.getSubmissions(),
-    storage.getRetryQueue(),
-    storage.getSyncLogs(),
-  ]);
+  const [settings, auth, currentProblem, submissions, retryQueue, syncLogs, revisions] =
+    await Promise.all([
+      storage.getSettings(),
+      storage.getGitHubAuth(),
+      storage.getCurrentProblem(),
+      storage.getSubmissions(),
+      storage.getRetryQueue(),
+      storage.getSyncLogs(),
+      storage.getRevisions(),
+    ]);
 
   // Repo status
   const repoPill = document.getElementById('repo-pill');
@@ -39,6 +41,55 @@ async function initPopup() {
   document.getElementById('stat-easy').textContent = String(stats.easy);
   document.getElementById('stat-medium').textContent = String(stats.medium);
   document.getElementById('stat-hard').textContent = String(stats.hard);
+
+  const revItems = buildRevisionList(submissions, revisions);
+  const dueCount = revItems.filter((r) => r.isDue).length;
+  const revBtn = document.getElementById('open-revisions-btn');
+  document.getElementById('popup-rev-count').textContent =
+    dueCount > 0 ? `${dueCount} due` : String(revItems.length);
+  if (dueCount > 0) revBtn?.classList.add('has-due');
+
+  revBtn?.addEventListener('click', async () => {
+    const url = browserAPI.runtime.getURL('src/dashboard/dashboard.html#revisions');
+    await browserAPI.tabs.create({ url });
+    window.close();
+  });
+
+  document.getElementById('sync-today-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const statusEl = document.getElementById('popup-status-msg');
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+    statusEl.className = 'popup-status-msg hidden';
+    try {
+      const res = await browserAPI.runtime.sendMessage({
+        type: 'IMPORT_MISSED_SUBMISSIONS',
+        startDate: todayStr,
+        endDate: todayStr,
+        origin: 'https://leetcode.com',
+      });
+      if (!res?.ok) {
+        statusEl.textContent = res?.message || res?.error || 'Could not sync from LeetCode.';
+        statusEl.className = 'popup-status-msg error';
+        return;
+      }
+      if (res.syncedCount > 0) {
+        statusEl.textContent = `Imported ${res.syncedCount} missed solve(s) from today!`;
+        statusEl.className = 'popup-status-msg';
+        setTimeout(() => window.location.reload(), 900);
+      } else {
+        statusEl.textContent = `Today (${todayStr}): ${res.foundCount} accepted found, all synced.`;
+        statusEl.className = 'popup-status-msg';
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync Today (Mobile)';
+    }
+  });
 
   // Auto-sync toggle
   const toggle = document.getElementById('autosync-toggle');

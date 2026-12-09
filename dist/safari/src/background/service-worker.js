@@ -170,6 +170,23 @@ async function handleMessage(message) {
       return syncEngine.fetchSolutionCode(message.filePath);
     }
 
+    case 'SCAN_MISSED_SUBMISSIONS': {
+      return syncEngine.scanMissedSubmissions({
+        startDate: message.startDate,
+        endDate: message.endDate,
+        origin: message.origin || 'https://leetcode.com',
+      });
+    }
+
+    case 'IMPORT_MISSED_SUBMISSIONS': {
+      return syncEngine.importMissedSubmissions({
+        startDate: message.startDate,
+        endDate: message.endDate,
+        origin: message.origin || 'https://leetcode.com',
+        submissionIds: message.submissionIds || null,
+      });
+    }
+
     case 'GET_STATE_SUMMARY': {
       const [settings, auth, currentProblem, submissions, retryQueue, syncLogs] =
         await Promise.all([

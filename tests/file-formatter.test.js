@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCommitMessage,
+  buildGitHubFileUrl,
   buildSolutionPath,
   formatSolutionContent,
 } from '../src/shared/file-formatter.js';
@@ -83,5 +84,18 @@ describe('File Formatter & Path Builder', () => {
       { primaryTopic: DSA_TOPIC_BY_ID.arrays }
     );
     assert.equal(msg, '[Easy] 1. Two Sum (Arrays) - Python3');
+  });
+
+  it('builds safe GitHub blob URLs with encoded spaces and special folder names', () => {
+    const url = buildGitHubFileUrl(
+      { repoOwner: 'roshanreddy001', repoName: 'LeetCode-Solutions', branch: 'main' },
+      'Linked List/Medium/0237-delete-node-in-a-linked-list/0237-delete-node-in-a-linked-list.java'
+    );
+    assert.equal(
+      url,
+      'https://github.com/roshanreddy001/LeetCode-Solutions/blob/main/Linked%20List/Medium/0237-delete-node-in-a-linked-list/0237-delete-node-in-a-linked-list.java'
+    );
+    assert.equal(buildGitHubFileUrl({ repoOwner: '', repoName: 'repo' }, 'a/b.py'), null);
+    assert.equal(buildGitHubFileUrl({ repoOwner: 'u', repoName: 'r' }, ''), null);
   });
 });

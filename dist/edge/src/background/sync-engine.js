@@ -19,6 +19,7 @@ import {
 import { generateProblemReadme } from '../shared/problem-readme-generator.js';
 import { LANGUAGES, MAX_SYNC_LOGS, STORAGE_KEYS } from '../shared/constants.js';
 import { GitHubClient } from '../github/github-client.js';
+import { LeetCodeImporter } from './leetcode-importer.js';
 
 const MAX_RETRY_ATTEMPTS = 5;
 
@@ -44,9 +45,15 @@ export function mergeSyncLogs(remoteLogs = [], localLogs = []) {
 }
 
 export class SyncEngine {
-  constructor({ storage, createGitHubClient = (token) => new GitHubClient(token), onBadgeUpdate = null }) {
+  constructor({
+    storage,
+    createGitHubClient = (token) => new GitHubClient(token),
+    createLeetCodeImporter = (opts) => new LeetCodeImporter(opts),
+    onBadgeUpdate = null,
+  }) {
     this.storage = storage;
     this.createGitHubClient = createGitHubClient;
+    this.createLeetCodeImporter = createLeetCodeImporter;
     this.onBadgeUpdate = onBadgeUpdate;
     this._syncChain = Promise.resolve();
   }
@@ -694,5 +701,140 @@ export class SyncEngine {
     const file = await gh.getFileContent(auth.repoOwner, auth.repoName, filePath, branch);
     if (!file) return { ok: false, error: 'File not found on GitHub.' };
     return { ok: true, content: file.content };
+  }
+
+  /**
+   * Scans the user's LeetCode account submission history for a specific date or date range
+   * (catches mobile / other-device Accepted submissions) and checks duplicate status.
+   */
+  async scanMissedSubmissions({ startDate, endDate = startDate, origin = 'https://leetcode.com' }) {
+    const importer = this.createLeetCodeImporter({ origin });
+    const scan = await importer.fetchSubmissionsInDateRange({ startDate, endDate });
+    const [settings, existingSubmissions] = await Promise.all([
+      this.storage.getSettings(),
+      this.storage.getSubmissions(),
+    ]);
+
+    // Collapse multiple submissions for the same (slug, language) in the scanned range to latest
+    const latestPerSlugLang = new Map();
+    for (const sub of scan.submissions) {
+      const key = `${sub.slug}::${normalizeLanguageKey(sub.language)}`;
+      latestPerSlugLang.set(key, sub);
+    }
+
+    const candidates = [];
+    for (const sub of latestPerSlugLang.values()) {
+      const dup = await evaluateDuplicatePolicy(
+        sub,
+        existingSubmissions,
+        settings.versioningPolicy
+      );
+      candidates.push({
+        ...sub,
+        duplicateStatus: dup.status,
+        shouldUpload: dup.shouldUpload,
+        dupReason: dup.reason,
+      });
+    }
+
+    return {
+      ok: true,
+      startDate,
+      endDate,
+      pagesScanned: scan.pagesScanned,
+      totalFound: candidates.length,
+      pendingCount: candidates.filter((c) => c.shouldUpload).length,
+      items: candidates.sort(
+        (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()
+      ),
+    };
+  }
+
+  /**
+   * Enriches missed Accepted submissions from LeetCode for a date/range and syncs them to GitHub
+   * preserving their exact original submission date.
+   */
+  async importMissedSubmissions({
+    startDate,
+    endDate = startDate,
+    origin = 'https://leetcode.com',
+    submissionIds = null,
+    commitDelayMs = 450,
+  }) {
+    const scan = await this.scanMissedSubmissions({ startDate, endDate, origin });
+    const filterSet = Array.isArray(submissionIds)
+      ? new Set(submissionIds.map(String))
+      : null;
+
+    const toImport = scan.items.filter(
+      (item) => item.shouldUpload && (!filterSet || filterSet.has(String(item.submissionId)))
+    );
+
+    const importer = this.createLeetCodeImporter({ origin });
+    const metaCache = new Map();
+    let syncedCount = 0;
+    let skippedCount = scan.items.length - toImport.length;
+    let failedCount = 0;
+    const results = [];
+
+    for (let i = 0; i < toImport.length; i++) {
+      const item = toImport[i];
+      if (i > 0 && commitDelayMs > 0) {
+        await new Promise((r) => setTimeout(r, commitDelayMs));
+      }
+
+      if (!metaCache.has(item.slug)) {
+        metaCache.set(item.slug, await importer.fetchQuestionMetadata(item.slug));
+      }
+      const meta = metaCache.get(item.slug) || {};
+
+      const res = await this.processAcceptedSubmission(
+        {
+          ...meta,
+          ...item,
+          number: meta.number || '',
+          title: meta.title || item.title,
+          difficulty: meta.difficulty || 'Medium',
+          topicTags: meta.topicTags || [],
+          categoryTitle: meta.categoryTitle || '',
+          codeSnippets: meta.codeSnippets || [],
+          contentHtml: meta.contentHtml || '',
+          exampleTestcaseList: meta.exampleTestcaseList || [],
+          hints: meta.hints || [],
+        },
+        { forceUpload: true }
+      );
+
+      if (res.status === 'synced') syncedCount += 1;
+      else if (res.status === 'duplicate' || res.status === 'skipped') skippedCount += 1;
+      else failedCount += 1;
+
+      results.push({
+        submissionId: item.submissionId,
+        slug: item.slug,
+        title: meta.title || item.title,
+        submittedAt: item.submittedAt,
+        status: res.status,
+        filePath: res.filePath || null,
+        message: res.message,
+      });
+    }
+
+    await this.storage.appendSyncLog({
+      level: failedCount > 0 ? 'warning' : 'info',
+      action: 'mobile-date-import',
+      message: `Date import (${startDate}${endDate !== startDate ? ` → ${endDate}` : ''}): synced ${syncedCount}, skipped ${skippedCount}, failed ${failedCount}.`,
+    });
+
+    return {
+      ok: true,
+      startDate,
+      endDate,
+      foundCount: scan.totalFound,
+      syncedCount,
+      skippedCount,
+      failedCount,
+      results,
+    };
   }
 }

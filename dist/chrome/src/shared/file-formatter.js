@@ -137,3 +137,21 @@ export function buildCommitMessage(problem, classification, settings = {}) {
   }
   return msg.trim();
 }
+
+/**
+ * Builds a direct GitHub blob URL for a synced file path when repo metadata is configured.
+ */
+export function buildGitHubFileUrl(auth, filePath) {
+  if (!auth?.repoOwner || !auth?.repoName || !filePath) return null;
+  const branch = auth.branch || 'main';
+  const encodedBranch = encodeURIComponent(branch);
+  const encodedPath = String(filePath)
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  if (!encodedPath) return null;
+  return `https://github.com/${encodeURIComponent(auth.repoOwner)}/${encodeURIComponent(
+    auth.repoName
+  )}/blob/${encodedBranch}/${encodedPath}`;
+}

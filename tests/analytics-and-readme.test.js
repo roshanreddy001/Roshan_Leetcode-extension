@@ -7,6 +7,8 @@ import {
   computeOverviewStats,
   computePerformanceMetrics,
   computeTopicMastery,
+  computeWeeklyVelocity,
+  groupProblemsByDate,
 } from '../src/shared/analytics.js';
 import { computeLineDiff } from '../src/shared/diff-engine.js';
 import {
@@ -179,5 +181,29 @@ describe('Analytics, Diff Engine & README Generator', () => {
     assert.equal(cloudState.submissions.length, 3);
     assert.equal(cloudState.revisions['two-sum'].notes, 'Hash map');
     assert.equal(cloudState.settings.token, undefined);
+
+    const groups = groupProblemsByDate(
+      [
+        { slug: 'p1', latestAt: new Date(2026, 11, 9, 15, 0, 0).toISOString() },
+        { slug: 'p2', latestAt: new Date(2026, 11, 9, 11, 0, 0).toISOString() },
+        { slug: 'p3', latestAt: new Date(2026, 11, 8, 19, 0, 0).toISOString() },
+        { slug: 'p4', latestAt: new Date(2026, 11, 4, 10, 0, 0).toISOString() },
+      ],
+      new Date(2026, 11, 9, 18, 0, 0)
+    );
+    assert.equal(groups.length, 3);
+    assert.equal(groups[0].label, 'Today');
+    assert.equal(groups[0].items.length, 2);
+    assert.equal(groups[1].label, 'Yesterday');
+    assert.equal(groups[1].items.length, 1);
+    assert.equal(groups[2].label, 'Fri, Dec 4, 2026');
+    assert.equal(groups[2].items.length, 1);
+
+    const velocity = computeWeeklyVelocity(SAMPLE_SUBMISSIONS, 4, new Date(2026, 11, 9, 12, 0, 0));
+    assert.equal(velocity.weeks.length, 4);
+    assert.equal(velocity.totalInWindow, 2);
+    assert.equal(velocity.previousWeekCount, 2);
+    assert.equal(velocity.currentWeekCount, 0);
+    assert.equal(velocity.delta, -2);
   });
 });

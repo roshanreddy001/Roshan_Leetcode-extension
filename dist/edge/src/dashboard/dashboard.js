@@ -7,14 +7,23 @@ import {
   computePerformanceMetrics,
   computeSpecializedTracksMastery,
   computeTopicMastery,
+  computeWeeklyVelocity,
+  groupProblemsByDate,
 } from '../shared/analytics.js';
-import { DSA_TOPICS, SPECIALIZED_TRACKS, STORAGE_KEYS } from '../shared/constants.js';
+import { ALL_TOPICS, DSA_TOPICS, SPECIALIZED_TRACKS, STORAGE_KEYS } from '../shared/constants.js';
 import { computeLineDiff } from '../shared/diff-engine.js';
-import { getLanguageMeta } from '../shared/file-formatter.js';
+import { buildGitHubFileUrl, getLanguageMeta } from '../shared/file-formatter.js';
 import { StorageManager } from '../shared/storage.js';
 
 const storage = new StorageManager();
 let cachedState = null;
+const collapsedDateKeys = new Set();
+let activeTopicTierFilter = '';
+let activeTopicSort = 'default';
+let activeRevisionFilter = 'all';
+let activeLogLevelFilter = '';
+let diffSplitMode = false;
+const VALID_TABS = new Set(['overview', 'topics', 'history', 'revisions', 'github', 'errors', 'settings']);
 const todayNow = new Date();
 let calendarCursor = { year: todayNow.getFullYear(), month: todayNow.getMonth() };
 let selectedDateKey = `${todayNow.getFullYear()}-${String(todayNow.getMonth() + 1).padStart(
@@ -39,12 +48,13 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function switchTab(tabId) {
+function switchTab(tabId, { updateHash = true } = {}) {
+  const targetTab = VALID_TABS.has(tabId) ? tabId : 'overview';
   document.querySelectorAll('.nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.tab === tabId);
+    btn.classList.toggle('active', btn.dataset.tab === targetTab);
   });
   document.querySelectorAll('.tab-panel').forEach((panel) => {
-    panel.classList.toggle('active', panel.id === `tab-${tabId}`);
+    panel.classList.toggle('active', panel.id === `tab-${targetTab}`);
   });
   const titles = {
     overview: ['Overview', 'Personal DSA progress & synchronization metrics'],
@@ -55,9 +65,12 @@ function switchTab(tabId) {
     errors: ['Errors & Logs', 'Retry queue for failed uploads and full sync audit logs'],
     settings: ['Settings', 'Folder layout, versioning policy, and commit templates'],
   };
-  const [title, sub] = titles[tabId] || ['Dashboard', ''];
+  const [title, sub] = titles[targetTab] || ['Dashboard', ''];
   document.getElementById('page-title').textContent = title;
   document.getElementById('page-subtitle').textContent = sub;
+  if (updateHash && window.location.hash !== `#${targetTab}`) {
+    history.replaceState(null, '', `#${targetTab}`);
+  }
 }
 
 function deduplicateStoredSubmissions(submissions = []) {
@@ -135,17 +148,32 @@ function renderAll() {
   document.getElementById('kpi-hard').textContent = String(overview.hard);
 
   const totalDenom = overview.totalSolved || 1;
-  document.getElementById('kpi-easy-pct').textContent = `${Math.round((overview.easy / totalDenom) * 100)}%`;
-  document.getElementById('kpi-medium-pct').textContent = `${Math.round((overview.medium / totalDenom) * 100)}%`;
-  document.getElementById('kpi-hard-pct').textContent = `${Math.round((overview.hard / totalDenom) * 100)}%`;
+  const easyPct = Math.round((overview.easy / totalDenom) * 100);
+  const mediumPct = Math.round((overview.medium / totalDenom) * 100);
+  const hardPct = Math.round((overview.hard / totalDenom) * 100);
+  document.getElementById('kpi-easy-pct').textContent = `${overview.totalSolved ? easyPct : 0}%`;
+  document.getElementById('kpi-medium-pct').textContent = `${overview.totalSolved ? mediumPct : 0}%`;
+  document.getElementById('kpi-hard-pct').textContent = `${overview.totalSolved ? hardPct : 0}%`;
+  const setBar = (id, pct) => {
+    const el = document.getElementById(id);
+    if (el) el.style.width = `${overview.totalSolved ? pct : 0}%`;
+  };
+  setBar('kpi-easy-bar', easyPct);
+  setBar('kpi-medium-bar', mediumPct);
+  setBar('kpi-hard-bar', hardPct);
   document.getElementById('kpi-streak').textContent = `${calendar.currentStreak}d`;
   document.getElementById('kpi-longest-streak').textContent = `Longest: ${calendar.longestStreak}d`;
+
+  renderOverviewActionStrip(overview, revList, retryQueue, calendar);
+  renderWeeklyVelocityChart(computeWeeklyVelocity(submissions, 8));
+  renderDifficultyDonut(overview);
+  renderReadinessGauge(mastery);
 
   // Contribution Calendar (Monthly Grid + 26-Week Heatmap with Month/Day/Year labels)
   document.getElementById('calendar-active-days').textContent = `${calendar.activeDays} active days`;
   renderCalendarSection(submissions, calendar);
 
-  // Difficulty Bar & Language Mix & Performance
+  // Difficulty Bar & Language Mix & Recent Feed & Performance
   const diffBar = document.getElementById('difficulty-bar-wrap');
   if (overview.totalSolved > 0) {
     diffBar.innerHTML = `
@@ -165,6 +193,8 @@ function renderAll() {
     perf.avgRuntimeBeat != null
       ? `Avg Runtime Beats ${perf.avgRuntimeBeat}% · Memory Beats ${perf.avgMemoryBeat ?? '-'}%`
       : 'No runtime metrics yet';
+
+  renderRecentActivityFeed(overview.problems);
 
   document.getElementById('performance-list').innerHTML =
     perf.entries
@@ -187,10 +217,10 @@ function renderAll() {
       ? items
           .map(
             (t) => `
-          <div class="perf-item">
-            <span>${escapeHtml(t.label)}</span>
-            <span>${t.total} solved · ${t.weightedScore} pts (${t.masteryLevel})</span>
-          </div>`
+          <button type="button" class="recent-feed-item overview-topic-jump" data-topic-id="${escapeHtml(t.id)}">
+            <span><strong>${escapeHtml(t.label)}</strong></span>
+            <span class="mastery-pill ${escapeHtml(t.masteryLevel)}">${t.total} solved · ${t.weightedScore} pts (${escapeHtml(t.masteryLevel)})</span>
+          </button>`
           )
           .join('')
       : `<div class="panel-meta">${emptyMsg}</div>`;
@@ -205,6 +235,13 @@ function renderAll() {
       <div class="perf-list">${renderMiniList(mastery.weakest, 'All topics covered')}</div>
     </div>
   `;
+  document.querySelectorAll('.overview-topic-jump').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('history-topic-filter').value = btn.dataset.topicId;
+      switchTab('history');
+      renderHistorySection(computeOverviewStats(cachedState.submissions).problems);
+    });
+  });
 
   renderTopicsSummary(mastery);
   renderTopicsGrid(mastery.topics);
@@ -214,6 +251,193 @@ function renderAll() {
   renderGitHubSection(auth);
   renderErrorsAndLogs(retryQueue, syncLogs);
   renderSettingsSection(settings);
+}
+
+function renderOverviewActionStrip(overview, revList, retryQueue, calendar) {
+  const strip = document.getElementById('overview-action-strip');
+  if (!strip) return;
+  const dueCount = revList.filter((r) => r.isDue).length;
+  const todayCell = calendar.cells?.[calendar.cells.length - 1];
+  const solvedToday = todayCell?.count || 0;
+
+  if (!dueCount && !retryQueue.length && !overview.totalSolved) {
+    strip.className = 'action-strip hidden';
+    strip.innerHTML = '';
+    return;
+  }
+
+  const parts = [];
+  parts.push(`<span><strong>Today:</strong> ${solvedToday} problem(s) synced</span>`);
+  if (dueCount > 0) {
+    parts.push(`<span class="badge warning">${dueCount} due for spaced review</span>`);
+  }
+  if (retryQueue.length > 0) {
+    parts.push(`<span class="badge error">${retryQueue.length} queued upload(s) need attention</span>`);
+  }
+
+  strip.className = `action-strip${retryQueue.length > 0 || dueCount > 0 ? ' has-warning' : ''}`;
+  strip.innerHTML = `
+    <div class="action-strip-items">${parts.join('')}</div>
+    <div class="action-strip-btns">
+      ${
+        dueCount > 0
+          ? '<button type="button" class="btn btn-secondary btn-xs" id="strip-review-btn">Review Due Now →</button>'
+          : ''
+      }
+      ${
+        retryQueue.length > 0
+          ? '<button type="button" class="btn btn-danger btn-xs" id="strip-errors-btn">Inspect Errors →</button>'
+          : ''
+      }
+      <button type="button" class="btn btn-secondary btn-xs" id="strip-mobile-sync-btn">Sync Missed Mobile</button>
+    </div>
+  `;
+
+  document.getElementById('strip-review-btn')?.addEventListener('click', () => switchTab('revisions'));
+  document.getElementById('strip-errors-btn')?.addEventListener('click', () => switchTab('errors'));
+  document.getElementById('strip-mobile-sync-btn')?.addEventListener('click', () => switchTab('history'));
+}
+
+function renderWeeklyVelocityChart(velocity) {
+  const chartEl = document.getElementById('weekly-velocity-chart');
+  const metaEl = document.getElementById('velocity-meta');
+  const deltaEl = document.getElementById('velocity-delta-badge');
+  if (!chartEl) return;
+
+  const maxCount = Math.max(1, ...velocity.weeks.map((w) => w.count));
+  if (metaEl) {
+    metaEl.textContent = `${velocity.totalInWindow} solved in last 8 weeks`;
+  }
+  if (deltaEl) {
+    const sign = velocity.delta > 0 ? '+' : '';
+    deltaEl.textContent = `${velocity.currentWeekCount} this week (${sign}${velocity.delta} vs prev)`;
+    deltaEl.className = `badge ${
+      velocity.delta > 0 ? 'success' : velocity.delta < 0 ? 'warning' : ''
+    }`;
+  }
+
+  chartEl.innerHTML = `
+    <div class="velocity-bars">
+      ${velocity.weeks
+        .map((w, idx) => {
+          const hPct = w.count > 0 ? Math.max(12, Math.round((w.count / maxCount) * 100)) : 4;
+          const isCurrent = idx === velocity.weeks.length - 1;
+          return `
+            <div class="velocity-col" title="Week of ${escapeHtml(w.label)}: ${w.count} solved (E:${w.easy} M:${w.medium} H:${w.hard})">
+              <span class="velocity-count">${w.count}</span>
+              <div class="velocity-bar-track">
+                <div class="velocity-bar-fill ${isCurrent ? 'is-current' : ''}" style="height:${hPct}%"></div>
+              </div>
+              <span class="velocity-label">${escapeHtml(w.label)}</span>
+            </div>`;
+        })
+        .join('')}
+    </div>
+  `;
+}
+
+function renderDifficultyDonut(overview) {
+  const wrap = document.getElementById('difficulty-donut-wrap');
+  if (!wrap) return;
+  const total = overview.totalSolved || 0;
+  const r = 38;
+  const c = 2 * Math.PI * r;
+  const easyLen = total ? (overview.easy / total) * c : 0;
+  const medLen = total ? (overview.medium / total) * c : 0;
+  const hardLen = total ? (overview.hard / total) * c : 0;
+
+  wrap.innerHTML = `
+    <svg width="96" height="96" viewBox="0 0 96 96" aria-label="Difficulty distribution">
+      <circle cx="48" cy="48" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="10" />
+      ${
+        total > 0
+          ? `<g transform="rotate(-90 48 48)">
+              <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--easy)" stroke-width="10"
+                stroke-dasharray="${easyLen.toFixed(2)} ${c.toFixed(2)}" stroke-dashoffset="0" />
+              <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--medium)" stroke-width="10"
+                stroke-dasharray="${medLen.toFixed(2)} ${c.toFixed(2)}" stroke-dashoffset="${(-easyLen).toFixed(2)}" />
+              <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--hard)" stroke-width="10"
+                stroke-dasharray="${hardLen.toFixed(2)} ${c.toFixed(2)}" stroke-dashoffset="${(-(easyLen + medLen)).toFixed(2)}" />
+            </g>`
+          : ''
+      }
+    </svg>
+    <div class="donut-center-text">
+      <strong>${total}</strong>
+      <span>Solved</span>
+    </div>
+  `;
+}
+
+function renderReadinessGauge(mastery) {
+  const wrap = document.getElementById('overview-readiness-gauge');
+  const subEl = document.getElementById('overview-readiness-sub');
+  if (!wrap) return;
+
+  const pct = Math.min(100, Math.max(0, Number(mastery.overallReadinessPercent || 0)));
+  const r = 38;
+  const c = 2 * Math.PI * r;
+  const fillLen = (pct / 100) * c;
+  const heroMasterCount = (mastery.tierCounts?.Hero || 0) + (mastery.tierCounts?.Master || 0);
+
+  if (subEl) {
+    subEl.textContent = `${mastery.coveredTopicsCount} / ${mastery.totalTopicsCount} categories explored`;
+  }
+
+  wrap.innerHTML = `
+    <div class="difficulty-donut-wrap">
+      <svg width="96" height="96" viewBox="0 0 96 96" aria-label="Overall DSA readiness">
+        <circle cx="48" cy="48" r="${r}" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="10" />
+        <g transform="rotate(-90 48 48)">
+          <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--accent)" stroke-width="10"
+            stroke-linecap="round"
+            stroke-dasharray="${fillLen.toFixed(2)} ${c.toFixed(2)}" />
+        </g>
+      </svg>
+      <div class="donut-center-text">
+        <strong>${pct}%</strong>
+        <span>Ready</span>
+      </div>
+    </div>
+    <div class="readiness-gauge-stats">
+      <div class="readiness-gauge-stat-row"><span>Coverage</span><strong>${mastery.coveragePercent}%</strong></div>
+      <div class="readiness-gauge-stat-row"><span>Proficient+</span><strong>${(mastery.tierCounts?.Proficient || 0) + heroMasterCount}</strong></div>
+      <div class="readiness-gauge-stat-row"><span>Master / Hero</span><strong>${heroMasterCount}</strong></div>
+    </div>
+  `;
+}
+
+function renderRecentActivityFeed(problems = []) {
+  const feedEl = document.getElementById('overview-recent-feed');
+  if (!feedEl) return;
+  const recent = [...problems]
+    .sort((a, b) => new Date(b.latestAt || 0) - new Date(a.latestAt || 0))
+    .slice(0, 5);
+
+  if (!recent.length) {
+    feedEl.innerHTML = '<div class="panel-meta">No accepted submissions synced yet.</div>';
+    return;
+  }
+
+  feedEl.innerHTML = recent
+    .map(
+      (p) => `
+    <button type="button" class="recent-feed-item recent-feed-open-btn" data-slug="${escapeHtml(p.slug)}" title="Inspect code &amp; versions">
+      <div class="recent-feed-left">
+        <span class="badge ${escapeHtml(p.difficulty)}">${escapeHtml(p.difficulty)}</span>
+        <span class="recent-feed-title">${escapeHtml(p.number ? `#${p.number} ` : '')}${escapeHtml(p.title)}</span>
+      </div>
+      <span class="panel-meta">${escapeHtml(p.primaryTopicLabel)} · ${escapeHtml(p.languages.join(', '))}</span>
+    </button>`
+    )
+    .join('');
+
+  feedEl.querySelectorAll('.recent-feed-open-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchTab('history');
+      openDiffViewer(btn.dataset.slug);
+    });
+  });
 }
 
 function renderCalendarSection(submissions, calendar) {
@@ -248,9 +472,17 @@ function renderCalendarSection(submissions, calendar) {
     <div class="monthly-cal-grid">${blanks}${dayCells}</div>
   `;
 
+  const syncImporterDates = (dateKey) => {
+    const startInput = document.getElementById('import-start-date');
+    const endInput = document.getElementById('import-end-date');
+    if (startInput) startInput.value = dateKey;
+    if (endInput) endInput.value = dateKey;
+  };
+
   monthlyEl.querySelectorAll('.cal-day-cell[data-date-key]').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedDateKey = btn.dataset.dateKey;
+      syncImporterDates(selectedDateKey);
       renderCalendarSection(cachedState.submissions, calendar);
     });
   });
@@ -272,18 +504,59 @@ function renderCalendarSection(submissions, calendar) {
           day: 'numeric',
         });
     const probs = selectedDay.problems || [];
-    detailEl.innerHTML = probs.length
-      ? `<strong>${escapeHtml(formattedDate)}</strong> — ${probs.length} submission(s): ${probs
+    const summaryHtml = probs.length
+      ? `<strong>${escapeHtml(formattedDate)}</strong> — ${probs.length} problem(s): ${probs
           .map(
             (p) =>
-              `<span class="chip">${escapeHtml(p.number ? `#${p.number} ` : '')}${escapeHtml(
+              `<button type="button" class="chip chip-btn cal-problem-chip" data-slug="${escapeHtml(
+                p.slug
+              )}" title="Inspect code &amp; versions">${escapeHtml(p.number ? `#${p.number} ` : '')}${escapeHtml(
                 p.title
-              )} (${escapeHtml(p.difficulty)})</span>`
+              )} (${escapeHtml(p.difficulty)})</button>`
           )
           .join(' ')}`
       : `<strong>${escapeHtml(formattedDate)}</strong> — No synced submissions on this date.`;
+    detailEl.innerHTML = `
+      <div>${summaryHtml}</div>
+      <button type="button" class="btn btn-secondary btn-xs" id="cal-import-date-btn" data-date="${escapeHtml(
+        selectedDateKey
+      )}">Sync Missed on ${escapeHtml(selectedDateKey)}</button>
+    `;
+    detailEl.querySelectorAll('.cal-problem-chip').forEach((chipBtn) => {
+      chipBtn.addEventListener('click', () => {
+        switchTab('history');
+        openDiffViewer(chipBtn.dataset.slug);
+      });
+    });
+    document.getElementById('cal-import-date-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const dateStr = btn.dataset.date;
+      btn.disabled = true;
+      btn.textContent = 'Scanning...';
+      try {
+        const res = await browserAPI.runtime.sendMessage({
+          type: 'IMPORT_MISSED_SUBMISSIONS',
+          startDate: dateStr,
+          endDate: dateStr,
+          origin: document.getElementById('import-origin-select')?.value || 'https://leetcode.com',
+        });
+        if (!res?.ok) {
+          showToast(res?.message || res?.error || 'Could not scan LeetCode submissions', true);
+          return;
+        }
+        showToast(
+          res.syncedCount > 0
+            ? `Imported ${res.syncedCount} missed submission(s) from ${dateStr}!`
+            : `Scanned ${dateStr}: ${res.foundCount} accepted found, all already synced.`
+        );
+        await loadState();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = `Sync Missed on ${dateStr}`;
+      }
+    });
   } else {
-    detailEl.textContent = `Month total: ${monthly.totalInMonth} submission(s) in ${monthly.monthName} ${monthly.year}`;
+    detailEl.textContent = `Month total: ${monthly.totalInMonth} problem(s) in ${monthly.monthName} ${monthly.year}`;
   }
 
   // 26-Week Heatmap with Month + Day-of-Week + Year labels
@@ -316,6 +589,7 @@ function renderCalendarSection(submissions, calendar) {
   heatContainer.querySelectorAll('.heat-cell[data-date-key]').forEach((cell) => {
     cell.addEventListener('click', () => {
       selectedDateKey = cell.dataset.dateKey;
+      syncImporterDates(selectedDateKey);
       const d = new Date(`${selectedDateKey}T00:00:00`);
       if (!Number.isNaN(d.getTime())) {
         calendarCursor = { year: d.getFullYear(), month: d.getMonth() };
@@ -376,10 +650,40 @@ function formatNextTierText(topic) {
 
 function renderTopicsGrid(topics) {
   const filter = (document.getElementById('topic-search').value || '').toLowerCase();
-  const filtered = topics.filter((t) => t.label.toLowerCase().includes(filter));
-  document.getElementById('topics-grid').innerHTML = filtered
-    .map(
-      (t) => `
+  const importanceRank = { Critical: 3, High: 2, Medium: 1 };
+  let filtered = topics.filter((t) => {
+    if (activeTopicTierFilter && t.masteryLevel !== activeTopicTierFilter) return false;
+    if (filter && !t.label.toLowerCase().includes(filter)) return false;
+    return true;
+  });
+
+  if (activeTopicSort === 'mastery-desc') {
+    filtered = [...filtered].sort((a, b) => b.weightedScore - a.weightedScore || b.total - a.total);
+  } else if (activeTopicSort === 'solved-desc') {
+    filtered = [...filtered].sort((a, b) => b.total - a.total || b.weightedScore - a.weightedScore);
+  } else if (activeTopicSort === 'critical-first') {
+    filtered = [...filtered].sort(
+      (a, b) =>
+        (importanceRank[b.importance] || 0) - (importanceRank[a.importance] || 0) ||
+        b.weightedScore - a.weightedScore
+    );
+  } else if (activeTopicSort === 'needs-focus') {
+    filtered = [...filtered].sort(
+      (a, b) =>
+        a.weightedScore - b.weightedScore ||
+        (importanceRank[b.importance] || 0) - (importanceRank[a.importance] || 0)
+    );
+  }
+
+  const metaEl = document.getElementById('topics-filtered-meta');
+  if (metaEl) {
+    metaEl.textContent = `Showing ${filtered.length} of ${topics.length} DSA categories · Click any card to inspect solved problems`;
+  }
+
+  document.getElementById('topics-grid').innerHTML =
+    filtered
+      .map(
+        (t) => `
     <div class="topic-card" data-topic-id="${t.id}">
       <div class="topic-top">
         <div class="topic-title-wrap">
@@ -401,8 +705,8 @@ function renderTopicsGrid(topics) {
       </div>
       <div class="topic-next-tier">${escapeHtml(formatNextTierText(t))}</div>
     </div>`
-    )
-    .join('');
+      )
+      .join('') || '<div class="panel-meta">No topics match your current filter.</div>';
 
   document.querySelectorAll('.topic-card').forEach((card) => {
     card.addEventListener('click', () => {
@@ -487,14 +791,29 @@ function renderHistorySection(problems) {
     topicSelect.appendChild(trackGroup);
   }
 
+  const langSelect = document.getElementById('history-lang-filter');
+  if (langSelect) {
+    const prevLang = langSelect.value;
+    const allLangs = Array.from(
+      new Set(problems.flatMap((p) => p.languages || []).filter(Boolean))
+    ).sort();
+    langSelect.innerHTML =
+      '<option value="">All Languages</option>' +
+      allLangs.map((l) => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join('');
+    if (allLangs.includes(prevLang)) langSelect.value = prevLang;
+  }
+
   const q = (document.getElementById('history-search').value || '').toLowerCase();
   const diffFilter = document.getElementById('history-diff-filter').value;
   const topicFilter = topicSelect.value;
+  const langFilter = langSelect ? langSelect.value : '';
+  const hasFilters = Boolean(q || diffFilter || topicFilter || langFilter);
 
   const filtered = problems
     .filter((p) => {
       if (diffFilter && p.difficulty !== diffFilter) return false;
       if (topicFilter && p.primaryTopicId !== topicFilter) return false;
+      if (langFilter && !(p.languages || []).includes(langFilter)) return false;
       if (q) {
         const hay = `${p.number || ''} ${p.title || ''} ${p.slug || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -504,19 +823,46 @@ function renderHistorySection(problems) {
     .sort((a, b) => new Date(b.latestAt || 0) - new Date(a.latestAt || 0));
 
   const revisions = cachedState.revisions || {};
-  document.getElementById('history-tbody').innerHTML =
-    filtered
-      .map((p) => {
-        const isFlagged = Boolean(revisions[p.slug]?.flagged);
-        return `
+  const auth = cachedState.auth || {};
+  const dateGroups = groupProblemsByDate(filtered);
+
+  const toggleAllBtn = document.getElementById('history-toggle-all-dates-btn');
+  if (toggleAllBtn) {
+    const allCollapsed =
+      dateGroups.length > 0 && dateGroups.every((g) => collapsedDateKeys.has(g.dateKey));
+    toggleAllBtn.textContent = allCollapsed ? 'Expand All' : 'Collapse All';
+  }
+
+  const countMetaEl = document.getElementById('history-count-meta');
+  if (countMetaEl) {
+    countMetaEl.textContent = hasFilters
+      ? `Showing ${filtered.length} of ${problems.length} problem(s) across ${dateGroups.length} day(s)`
+      : `${problems.length} unique solved problem(s) across ${dateGroups.length} day(s)`;
+  }
+  const clearBtn = document.getElementById('history-clear-filters-btn');
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !hasFilters);
+  }
+
+  const renderProblemRow = (p) => {
+    const isFlagged = Boolean(revisions[p.slug]?.flagged);
+    const ghUrl = buildGitHubFileUrl(auth, p.latestFilePath);
+    const repoPathHtml = p.latestFilePath
+      ? ghUrl
+        ? `<a href="${escapeHtml(ghUrl)}" target="_blank" rel="noreferrer" class="repo-path-link" title="Open file on GitHub"><code>${escapeHtml(
+            p.latestFilePath
+          )}</code></a>`
+        : `<code>${escapeHtml(p.latestFilePath)}</code>`
+      : '<code>-</code>';
+    return `
         <tr>
           <td><a href="${escapeHtml(p.url)}" target="_blank" rel="noreferrer" style="color:var(--text);text-decoration:none;font-weight:600">${escapeHtml(
-          p.number ? `#${p.number} ` : ''
-        )}${escapeHtml(p.title)}</a></td>
+      p.number ? `#${p.number} ` : ''
+    )}${escapeHtml(p.title)}</a></td>
           <td><span class="badge ${p.difficulty}">${p.difficulty}</span></td>
           <td>${escapeHtml(p.primaryTopicLabel)}</td>
           <td>${escapeHtml(p.languages.join(', '))}</td>
-          <td><code>${escapeHtml(p.latestFilePath || '-')}</code></td>
+          <td>${repoPathHtml}</td>
           <td>${escapeHtml([p.latestRuntime, p.latestMemory].filter(Boolean).join(' / ') || '-')}</td>
           <td>
             <div class="action-btn-group">
@@ -549,8 +895,61 @@ function renderHistorySection(problems) {
             </div>
           </td>
         </tr>`;
+  };
+
+  document.getElementById('history-tbody').innerHTML =
+    dateGroups
+      .map((group) => {
+        const easyCount = group.items.filter((i) => i.difficulty === 'Easy').length;
+        const medCount = group.items.filter((i) => i.difficulty === 'Medium').length;
+        const hardCount = group.items.filter((i) => i.difficulty === 'Hard').length;
+        const isCollapsed = collapsedDateKeys.has(group.dateKey);
+        const labelClass =
+          group.label === 'Today'
+            ? 'is-today'
+            : group.label === 'Yesterday'
+              ? 'is-yesterday'
+              : '';
+        return `
+        <tr class="history-date-row">
+          <td colspan="7">
+            <button type="button" class="history-date-toggle" data-date-key="${escapeHtml(
+              group.dateKey
+            )}" aria-expanded="${isCollapsed ? 'false' : 'true'}">
+              <div class="history-date-banner">
+                <div class="history-date-title">
+                  <svg class="lucide-icon history-date-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                  <span class="history-date-label ${labelClass}">${escapeHtml(group.label)}</span>
+                  ${
+                    group.dateSubtitle
+                      ? `<span class="history-date-sub">· ${escapeHtml(group.dateSubtitle)}</span>`
+                      : ''
+                  }
+                </div>
+                <div class="history-date-meta">
+                  ${easyCount ? `<span class="badge Easy">${easyCount} Easy</span>` : ''}
+                  ${medCount ? `<span class="badge Medium">${medCount} Medium</span>` : ''}
+                  ${hardCount ? `<span class="badge Hard">${hardCount} Hard</span>` : ''}
+                  <span class="badge">${group.items.length} solved</span>
+                </div>
+              </div>
+            </button>
+          </td>
+        </tr>
+        ${isCollapsed ? '' : group.items.map(renderProblemRow).join('')}`;
       })
       .join('') || '<tr><td colspan="7" class="panel-meta">No matching synced problems found.</td></tr>';
+
+  document.querySelectorAll('.history-date-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.dateKey;
+      if (collapsedDateKeys.has(key)) collapsedDateKeys.delete(key);
+      else collapsedDateKeys.add(key);
+      renderHistorySection(computeOverviewStats(cachedState.submissions).problems);
+    });
+  });
 
   document.querySelectorAll('.diff-btn').forEach((btn) => {
     btn.addEventListener('click', () => openDiffViewer(btn.dataset.slug));
@@ -578,7 +977,9 @@ function openDiffViewer(slug) {
   const oldSel = document.getElementById('diff-old-select');
   const newSel = document.getElementById('diff-new-select');
   const swapBtn = document.getElementById('swap-diff-btn');
+  const modeToggleBtn = document.getElementById('diff-mode-toggle');
   const copyBtn = document.getElementById('copy-diff-code-btn');
+  const ghLink = document.getElementById('diff-github-link');
 
   const optionsHtml = problem.versions
     .map(
@@ -596,10 +997,23 @@ function openDiffViewer(slug) {
   const hasMultiple = problem.versions.length > 1;
   oldSel.classList.toggle('hidden', !hasMultiple);
   swapBtn.classList.toggle('hidden', !hasMultiple);
+  if (modeToggleBtn) {
+    modeToggleBtn.classList.toggle('hidden', !hasMultiple);
+    modeToggleBtn.textContent = diffSplitMode ? 'Unified View' : 'Split View';
+  }
 
   const renderDiff = async () => {
     const oldVer = problem.versions[Number(oldSel.value)];
     const newVer = problem.versions[Number(newSel.value)];
+    const ghUrl = buildGitHubFileUrl(cachedState.auth, newVer?.filePath);
+    if (ghLink) {
+      if (ghUrl) {
+        ghLink.href = ghUrl;
+        ghLink.classList.remove('hidden');
+      } else {
+        ghLink.classList.add('hidden');
+      }
+    }
     const outputEl = document.getElementById('diff-output');
     outputEl.innerHTML = '<div class="diff-line diff-line-equal"><span class="diff-ln"></span><span class="diff-ln"></span><span class="diff-sign"></span><span>Loading solution code...</span></div>';
 
@@ -652,6 +1066,33 @@ function openDiffViewer(slug) {
 
     const diff = computeLineDiff(oldCode, newCode);
     document.getElementById('diff-stats').innerHTML = `<span class="badge Easy">+${diff.additions} additions</span> <span class="badge Hard">-${diff.deletions} deletions</span>`;
+    if (diffSplitMode) {
+      const leftLines = [];
+      const rightLines = [];
+      for (const l of diff.lines) {
+        if (l.type === 'remove') {
+          leftLines.push(`<div class="diff-split-line diff-line-remove"><span class="diff-ln">${l.oldLine ?? ''}</span><span>${escapeHtml(l.text)}</span></div>`);
+        } else if (l.type === 'add') {
+          rightLines.push(`<div class="diff-split-line diff-line-add"><span class="diff-ln">${l.newLine ?? ''}</span><span>${escapeHtml(l.text)}</span></div>`);
+        } else {
+          leftLines.push(`<div class="diff-split-line diff-line-equal"><span class="diff-ln">${l.oldLine ?? ''}</span><span>${escapeHtml(l.text)}</span></div>`);
+          rightLines.push(`<div class="diff-split-line diff-line-equal"><span class="diff-ln">${l.newLine ?? ''}</span><span>${escapeHtml(l.text)}</span></div>`);
+        }
+      }
+      outputEl.innerHTML = `
+        <div class="diff-split-grid">
+          <div class="diff-split-col">
+            <div class="diff-split-header">Base (v${escapeHtml(String(oldVer?.version || 1))})</div>
+            ${leftLines.join('') || '<div class="diff-split-line diff-line-equal"><span class="diff-ln"></span><span>(empty)</span></div>'}
+          </div>
+          <div class="diff-split-col">
+            <div class="diff-split-header">Target (v${escapeHtml(String(newVer?.version || 1))})</div>
+            ${rightLines.join('') || '<div class="diff-split-line diff-line-equal"><span class="diff-ln"></span><span>(empty)</span></div>'}
+          </div>
+        </div>`;
+      return;
+    }
+
     outputEl.innerHTML = diff.lines
       .map((l) => {
         const sign = l.type === 'add' ? '+' : l.type === 'remove' ? '-' : '';
@@ -670,6 +1111,13 @@ function openDiffViewer(slug) {
     newSel.value = tmp;
     renderDiff();
   };
+  if (modeToggleBtn) {
+    modeToggleBtn.onclick = () => {
+      diffSplitMode = !diffSplitMode;
+      modeToggleBtn.textContent = diffSplitMode ? 'Unified View' : 'Split View';
+      renderDiff();
+    };
+  }
   oldSel.onchange = renderDiff;
   newSel.onchange = renderDiff;
   renderDiff();
@@ -678,12 +1126,36 @@ function openDiffViewer(slug) {
 
 function renderRevisionsSection(revList) {
   const container = document.getElementById('revisions-list');
+  const summaryEl = document.getElementById('revisions-summary-meta');
+  const dueCount = revList.filter((r) => r.isDue).length;
+  if (summaryEl) {
+    summaryEl.textContent = revList.length
+      ? `${revList.length} flagged · ${dueCount} due for review`
+      : 'Flag problems from History to schedule spaced review';
+  }
+
   if (!revList.length) {
     container.innerHTML = '<div class="panel-meta">No problems flagged for revision yet. Flag any problem from History!</div>';
     return;
   }
 
-  container.innerHTML = revList
+  const q = (document.getElementById('revision-search')?.value || '').toLowerCase();
+  const filtered = revList.filter((item) => {
+    if (activeRevisionFilter === 'due' && !item.isDue) return false;
+    if (activeRevisionFilter === 'reviewed' && item.isDue) return false;
+    if (q) {
+      const hay = `${item.number || ''} ${item.title || ''} ${item.primaryTopicLabel || ''} ${item.notes || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = '<div class="panel-meta">No flagged revisions match your current filter.</div>';
+    return;
+  }
+
+  container.innerHTML = filtered
     .map(
       (item) => `
     <div class="revision-card">
@@ -692,7 +1164,12 @@ function renderRevisionsSection(revList) {
           <strong>${escapeHtml(item.number ? `#${item.number} ` : '')}${escapeHtml(item.title)}</strong>
           <span class="badge ${item.difficulty}">${item.difficulty}</span>
           <span class="badge">${escapeHtml(item.primaryTopicLabel)}</span>
-          <span class="badge ${item.isDue ? 'warning' : 'success'}">${item.isDue ? 'Due for review' : 'Reviewed'}</span>
+          <span class="badge ${item.isDue ? 'warning' : 'success'}">${
+        item.isDue
+          ? 'Due for review'
+          : `Next: ${new Date(item.nextReviewAt).toLocaleDateString()}`
+      }</span>
+          <span class="badge">Reviews: ${item.reviewCount || 0}</span>
         </div>
         <div class="action-btn-group">
           <a class="btn btn-secondary btn-xs" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">Open on LeetCode</a>
@@ -804,8 +1281,18 @@ function renderErrorsAndLogs(retryQueue, syncLogs) {
     });
   }
 
+  const logQuery = (document.getElementById('logs-search')?.value || '').toLowerCase();
+  const filteredLogs = syncLogs.filter((l) => {
+    if (activeLogLevelFilter && (l.level || '') !== activeLogLevelFilter) return false;
+    if (logQuery) {
+      const hay = `${l.action || ''} ${l.title || ''} ${l.slug || ''} ${l.message || ''}`.toLowerCase();
+      if (!hay.includes(logQuery)) return false;
+    }
+    return true;
+  });
+
   document.getElementById('logs-tbody').innerHTML =
-    syncLogs
+    filteredLogs
       .slice(0, 500)
       .map(
         (l) => `
@@ -817,7 +1304,7 @@ function renderErrorsAndLogs(retryQueue, syncLogs) {
         <td>${escapeHtml(l.message)}</td>
       </tr>`
       )
-      .join('') || '<tr><td colspan="5" class="panel-meta">No synchronization logs yet.</td></tr>';
+      .join('') || '<tr><td colspan="5" class="panel-meta">No matching synchronization logs.</td></tr>';
 }
 
 function renderSettingsSection(settings) {
@@ -857,8 +1344,14 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openCommandPalette();
+      return;
+    }
     if (e.key === 'Escape') {
       closeProfileMenu();
+      closeCommandPalette();
       document.getElementById('help-modal').classList.add('hidden');
     }
   });
@@ -897,11 +1390,93 @@ function bindEvents() {
     renderTopicsGrid(computeTopicMastery(cachedState.submissions).topics);
   });
 
-  ['history-search', 'history-diff-filter', 'history-topic-filter'].forEach((id) => {
-    document.getElementById(id).addEventListener('input', () => {
+  document.getElementById('topic-sort-select')?.addEventListener('change', (e) => {
+    activeTopicSort = e.target.value;
+    renderTopicsGrid(computeTopicMastery(cachedState.submissions).topics);
+  });
+
+  document.querySelectorAll('#topic-tier-filters .filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeTopicTierFilter = pill.dataset.tier || '';
+      document.querySelectorAll('#topic-tier-filters .filter-pill').forEach((p) => {
+        p.classList.toggle('active', p === pill);
+      });
+      renderTopicsGrid(computeTopicMastery(cachedState.submissions).topics);
+    });
+  });
+
+  ['history-search', 'history-diff-filter', 'history-topic-filter', 'history-lang-filter'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', () => {
       renderHistorySection(computeOverviewStats(cachedState.submissions).problems);
     });
   });
+
+  document.getElementById('history-toggle-all-dates-btn')?.addEventListener('click', () => {
+    const problems = computeOverviewStats(cachedState.submissions).problems;
+    const groups = groupProblemsByDate(problems);
+    const allCollapsed = groups.length > 0 && groups.every((g) => collapsedDateKeys.has(g.dateKey));
+    collapsedDateKeys.clear();
+    if (!allCollapsed) {
+      for (const g of groups) collapsedDateKeys.add(g.dateKey);
+    }
+    renderHistorySection(problems);
+  });
+
+  document.getElementById('history-clear-filters-btn')?.addEventListener('click', () => {
+    document.getElementById('history-search').value = '';
+    document.getElementById('history-diff-filter').value = '';
+    document.getElementById('history-topic-filter').value = '';
+    const langSel = document.getElementById('history-lang-filter');
+    if (langSel) langSel.value = '';
+    renderHistorySection(computeOverviewStats(cachedState.submissions).problems);
+  });
+
+  document.querySelectorAll('.import-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const daysBack = Number(btn.dataset.days || 0);
+      const end = new Date();
+      const start = new Date();
+      start.setDate(end.getDate() - daysBack);
+      const fmt = (d) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+          d.getDate()
+        ).padStart(2, '0')}`;
+      const startEl = document.getElementById('import-start-date');
+      const endEl = document.getElementById('import-end-date');
+      if (startEl) startEl.value = fmt(start);
+      if (endEl) endEl.value = fmt(end);
+    });
+  });
+
+  document.getElementById('revision-search')?.addEventListener('input', () => {
+    renderRevisionsSection(buildRevisionList(cachedState.submissions, cachedState.revisions));
+  });
+
+  document.querySelectorAll('#revision-filter-pills .filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeRevisionFilter = pill.dataset.revFilter || 'all';
+      document.querySelectorAll('#revision-filter-pills .filter-pill').forEach((p) => {
+        p.classList.toggle('active', p === pill);
+      });
+      renderRevisionsSection(buildRevisionList(cachedState.submissions, cachedState.revisions));
+    });
+  });
+
+  document.getElementById('logs-search')?.addEventListener('input', () => {
+    renderErrorsAndLogs(cachedState.retryQueue, cachedState.syncLogs);
+  });
+
+  document.querySelectorAll('#logs-level-filters .filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      activeLogLevelFilter = pill.dataset.level || '';
+      document.querySelectorAll('#logs-level-filters .filter-pill').forEach((p) => {
+        p.classList.toggle('active', p === pill);
+      });
+      renderErrorsAndLogs(cachedState.retryQueue, cachedState.syncLogs);
+    });
+  });
+
+  setupCommandPalette();
 
   document.getElementById('close-diff-btn').addEventListener('click', () => {
     document.getElementById('diff-viewer-panel').classList.add('hidden');
@@ -983,6 +1558,109 @@ function bindEvents() {
       cachedState.submissions,
       buildContributionCalendar(cachedState.submissions, 182)
     );
+  });
+
+  // Mobile / Missed Submission Date Importer
+  const startDateInput = document.getElementById('import-start-date');
+  const endDateInput = document.getElementById('import-end-date');
+  if (startDateInput && !startDateInput.value) startDateInput.value = selectedDateKey;
+  if (endDateInput && !endDateInput.value) endDateInput.value = selectedDateKey;
+
+  document.getElementById('scan-missed-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const startDate = startDateInput.value;
+    const endDate = endDateInput.value || startDate;
+    const origin = document.getElementById('import-origin-select').value;
+    if (!startDate) {
+      showToast('Select a start date first.', true);
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Scanning LeetCode...';
+    const previewEl = document.getElementById('missed-preview-list');
+    try {
+      const res = await browserAPI.runtime.sendMessage({
+        type: 'SCAN_MISSED_SUBMISSIONS',
+        startDate,
+        endDate,
+        origin,
+      });
+      if (!res?.ok) {
+        showToast(res?.message || res?.error || 'Scan failed', true);
+        previewEl.innerHTML = `<div class="panel-meta">${escapeHtml(
+          res?.message || res?.error || 'Sign in to LeetCode in this browser and try again.'
+        )}</div>`;
+        return;
+      }
+      if (!res.items.length) {
+        previewEl.innerHTML = `<div class="panel-meta">No Accepted submissions found on LeetCode between ${escapeHtml(
+          startDate
+        )} and ${escapeHtml(endDate)} (scanned ${res.pagesScanned} page(s)).</div>`;
+        return;
+      }
+      previewEl.innerHTML = res.items
+        .map(
+          (item) => `
+        <div class="perf-item">
+          <span><strong>${escapeHtml(item.title)}</strong> (${escapeHtml(
+            item.languagePretty || item.language
+          )}) · ${escapeHtml(new Date(item.submittedAt).toLocaleString())}</span>
+          <span class="badge ${item.shouldUpload ? 'warning' : 'success'}">${
+            item.shouldUpload ? 'Missed — Ready to Import' : 'Already Synced'
+          }</span>
+        </div>`
+        )
+        .join('');
+      showToast(`Found ${res.totalFound} accepted (${res.pendingCount} missed)`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Scan Date(s)';
+    }
+  });
+
+  document.getElementById('import-missed-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const startDate = startDateInput.value;
+    const endDate = endDateInput.value || startDate;
+    const origin = document.getElementById('import-origin-select').value;
+    if (!startDate) {
+      showToast('Select a start date first.', true);
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Importing to GitHub...';
+    try {
+      const res = await browserAPI.runtime.sendMessage({
+        type: 'IMPORT_MISSED_SUBMISSIONS',
+        startDate,
+        endDate,
+        origin,
+      });
+      if (!res?.ok) {
+        showToast(res?.message || res?.error || 'Import failed', true);
+        return;
+      }
+      showToast(
+        `Imported ${res.syncedCount} missed submission(s), skipped ${res.skippedCount}, failed ${res.failedCount}`
+      );
+      document.getElementById('missed-preview-list').innerHTML = (res.results || [])
+        .map(
+          (r) => `
+        <div class="perf-item">
+          <span><strong>${escapeHtml(r.title)}</strong> · ${escapeHtml(
+            new Date(r.submittedAt).toLocaleString()
+          )}</span>
+          <span class="badge ${r.status === 'synced' ? 'success' : r.status === 'error' ? 'error' : ''}">${escapeHtml(
+            r.filePath || r.message || r.status
+          )}</span>
+        </div>`
+        )
+        .join('');
+      await loadState();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Import Missed to GitHub';
+    }
   });
 
   const handleRestoreFromGitHub = async (btn) => {
@@ -1150,6 +1828,155 @@ function bindEvents() {
     URL.revokeObjectURL(url);
   });
 }
+
+function closeCommandPalette() {
+  document.getElementById('cmd-palette-modal')?.classList.add('hidden');
+}
+
+function openCommandPalette() {
+  const modal = document.getElementById('cmd-palette-modal');
+  const input = document.getElementById('cmd-palette-input');
+  if (!modal || !input) return;
+  modal.classList.remove('hidden');
+  input.value = '';
+  renderCommandPaletteResults('');
+  setTimeout(() => input.focus(), 10);
+}
+
+let cmdPaletteIndex = 0;
+let cmdPaletteItems = [];
+
+function renderCommandPaletteResults(query = '') {
+  const resultsEl = document.getElementById('cmd-palette-results');
+  if (!resultsEl) return;
+  const q = query.trim().toLowerCase();
+
+  const tabEntries = [
+    { group: 'Navigation', label: 'Overview Telemetry', sub: 'KPIs, Weekly Velocity & Calendar', run: () => switchTab('overview') },
+    { group: 'Navigation', label: 'Topics & Mastery', sub: '29 DSA categories & Specialized Tracks', run: () => switchTab('topics') },
+    { group: 'Navigation', label: 'History & Version Diffs', sub: 'Browse solutions & mobile import', run: () => switchTab('history') },
+    { group: 'Navigation', label: 'Revision Notebook', sub: 'Spaced repetition review cards', run: () => switchTab('revisions') },
+    { group: 'Navigation', label: 'GitHub Synchronization', sub: 'Repository, backup & restore', run: () => switchTab('github') },
+    { group: 'Navigation', label: 'Errors & Logs', sub: 'Retry queue & immutable sync ledger', run: () => switchTab('errors') },
+    { group: 'Navigation', label: 'Settings', sub: 'Folder style, versioning & commit format', run: () => switchTab('settings') },
+    {
+      group: 'Actions',
+      label: 'Toggle Light / Dark Theme',
+      sub: 'Switch dashboard appearance',
+      run: () => document.getElementById('theme-toggle-btn')?.click(),
+    },
+    {
+      group: 'Actions',
+      label: 'Sync from GitHub',
+      sub: 'Restore solved history & revision notes',
+      run: () => document.getElementById('restore-gh-topbar-btn')?.click(),
+    },
+  ];
+
+  const topicEntries = ALL_TOPICS.map((t) => ({
+    group: t.group === 'Specialized Track' ? 'Specialized Tracks' : 'DSA Categories',
+    label: t.label,
+    sub: `Filter History → ${t.folderName}`,
+    run: () => {
+      document.getElementById('history-topic-filter').value = t.id;
+      switchTab('history');
+      renderHistorySection(computeOverviewStats(cachedState?.submissions || []).problems);
+    },
+  }));
+
+  const problemEntries = (cachedState?.submissions ? computeOverviewStats(cachedState.submissions).problems : [])
+    .slice(0, 120)
+    .map((p) => ({
+      group: 'Solved Problems',
+      label: `${p.number ? `#${p.number} ` : ''}${p.title}`,
+      sub: `${p.difficulty} · ${p.primaryTopicLabel} · ${p.languages.join(', ')}`,
+      run: () => {
+        switchTab('history');
+        openDiffViewer(p.slug);
+      },
+    }));
+
+  const all = [...problemEntries, ...topicEntries, ...tabEntries];
+  const matched = (q
+    ? all.filter((item) => `${item.label} ${item.sub} ${item.group}`.toLowerCase().includes(q))
+    : [...tabEntries, ...topicEntries.slice(0, 5), ...problemEntries.slice(0, 6)]
+  ).slice(0, 24);
+
+  cmdPaletteItems = matched;
+  cmdPaletteIndex = 0;
+
+  if (!matched.length) {
+    resultsEl.innerHTML = '<div class="panel-meta" style="padding:12px">No matching tabs, topics, or solved problems.</div>';
+    return;
+  }
+
+  let currentGroup = '';
+  const html = [];
+  matched.forEach((item, idx) => {
+    if (item.group !== currentGroup) {
+      currentGroup = item.group;
+      html.push(`<div class="cmd-group-title">${escapeHtml(currentGroup)}</div>`);
+    }
+    html.push(`
+      <button type="button" class="cmd-item ${idx === 0 ? 'selected' : ''}" data-cmd-idx="${idx}">
+        <span>${escapeHtml(item.label)}</span>
+        <span class="cmd-item-sub">${escapeHtml(item.sub)}</span>
+      </button>`);
+  });
+
+  resultsEl.innerHTML = html.join('');
+  resultsEl.querySelectorAll('.cmd-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = cmdPaletteItems[Number(btn.dataset.cmdIdx)];
+      closeCommandPalette();
+      item?.run();
+    });
+  });
+}
+
+function setupCommandPalette() {
+  document.getElementById('open-cmd-palette-btn')?.addEventListener('click', openCommandPalette);
+  const modal = document.getElementById('cmd-palette-modal');
+  const input = document.getElementById('cmd-palette-input');
+  modal?.addEventListener('click', (e) => {
+    if (e.target.id === 'cmd-palette-modal') closeCommandPalette();
+  });
+  input?.addEventListener('input', () => renderCommandPaletteResults(input.value));
+  input?.addEventListener('keydown', (e) => {
+    if (!cmdPaletteItems.length) return;
+    const resultsEl = document.getElementById('cmd-palette-results');
+    const items = resultsEl ? Array.from(resultsEl.querySelectorAll('.cmd-item')) : [];
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      cmdPaletteIndex = (cmdPaletteIndex + 1) % cmdPaletteItems.length;
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      cmdPaletteIndex = (cmdPaletteIndex - 1 + cmdPaletteItems.length) % cmdPaletteItems.length;
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = cmdPaletteItems[cmdPaletteIndex];
+      closeCommandPalette();
+      target?.run();
+      return;
+    } else {
+      return;
+    }
+    items.forEach((el, idx) => el.classList.toggle('selected', idx === cmdPaletteIndex));
+    items[cmdPaletteIndex]?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+const initialHashTab = window.location.hash.replace(/^#/, '');
+if (VALID_TABS.has(initialHashTab)) {
+  switchTab(initialHashTab, { updateHash: false });
+}
+
+window.addEventListener('hashchange', () => {
+  const hashTab = window.location.hash.replace(/^#/, '');
+  if (VALID_TABS.has(hashTab)) {
+    switchTab(hashTab, { updateHash: false });
+  }
+});
 
 bindEvents();
 loadState();

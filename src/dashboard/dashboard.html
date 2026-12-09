@@ -18,13 +18,82 @@
         </div>
       </div>
 
+      <button type="button" class="sidebar-search-btn" id="open-cmd-palette-btn" title="Quick jump (Ctrl+K)">
+        <span class="sidebar-search-left">
+          <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="m21 21-4.3-4.3"/>
+          </svg>
+          <span>Quick Jump...</span>
+        </span>
+        <kbd class="kbd-hint">Ctrl K</kbd>
+      </button>
+
       <nav class="nav-menu" aria-label="Dashboard sections">
-        <button class="nav-item active" data-tab="overview">Overview</button>
-        <button class="nav-item" data-tab="topics">Topics &amp; Mastery</button>
-        <button class="nav-item" data-tab="history">History &amp; Diffs</button>
-        <button class="nav-item" data-tab="revisions">Revision Notebook <span class="nav-badge" id="nav-rev-count">0</span></button>
-        <button class="nav-item" data-tab="github">GitHub Sync</button>
-        <button class="nav-item" data-tab="errors">Errors &amp; Logs <span class="nav-badge warn" id="nav-err-count">0</span></button>
+        <div class="nav-section-label">Workspace</div>
+        <button class="nav-item active" data-tab="overview">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="7" height="9" x="3" y="3" rx="1"/>
+              <rect width="7" height="5" x="14" y="3" rx="1"/>
+              <rect width="7" height="9" x="14" y="12" rx="1"/>
+              <rect width="7" height="5" x="3" y="16" rx="1"/>
+            </svg>
+            <span>Overview</span>
+          </span>
+        </button>
+        <button class="nav-item" data-tab="topics">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18"/>
+              <path d="m19 9-5 5-4-4-3 3"/>
+            </svg>
+            <span>Topics &amp; Mastery</span>
+          </span>
+        </button>
+        <button class="nav-item" data-tab="history">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M12 7v5l4 2"/>
+            </svg>
+            <span>History &amp; Diffs</span>
+          </span>
+        </button>
+        <button class="nav-item" data-tab="revisions">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+            </svg>
+            <span>Revision Notebook</span>
+          </span>
+          <span class="nav-badge" id="nav-rev-count">0</span>
+        </button>
+
+        <div class="nav-section-label">System &amp; Sync</div>
+        <button class="nav-item" data-tab="github">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="18" r="3"/>
+              <circle cx="6" cy="6" r="3"/>
+              <path d="M13 6h3a2 2 0 0 1 2 2v7"/>
+              <line x1="6" x2="6" y1="9" y2="21"/>
+            </svg>
+            <span>GitHub Sync</span>
+          </span>
+        </button>
+        <button class="nav-item" data-tab="errors">
+          <span class="nav-item-label">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 9v4"/>
+              <path d="M12 17h.01"/>
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            </svg>
+            <span>Errors &amp; Logs</span>
+          </span>
+          <span class="nav-badge warn" id="nav-err-count">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer">
@@ -70,7 +139,15 @@
           <p id="page-subtitle">Personal DSA solution management &amp; GitHub synchronization</p>
         </div>
         <div class="topbar-actions">
-          <button id="restore-gh-topbar-btn" class="btn btn-secondary" type="button">Sync from GitHub</button>
+          <button id="restore-gh-topbar-btn" class="btn btn-secondary" type="button">
+            <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+            <span>Sync from GitHub</span>
+          </button>
           <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
           <button id="theme-toggle-btn" class="btn btn-secondary" type="button">Toggle Theme</button>
         </div>
@@ -80,8 +157,10 @@
 
       <!-- TAB: OVERVIEW -->
       <section id="tab-overview" class="tab-panel active">
+        <div id="overview-action-strip" class="action-strip hidden"></div>
+
         <div class="kpi-grid">
-          <div class="kpi-card">
+          <div class="kpi-card kpi-total">
             <span class="kpi-label">Total Solved</span>
             <span class="kpi-value" id="kpi-total">0</span>
             <span class="kpi-sub" id="kpi-submissions">0 synced commits</span>
@@ -90,21 +169,64 @@
             <span class="kpi-label">Easy</span>
             <span class="kpi-value" id="kpi-easy">0</span>
             <span class="kpi-sub" id="kpi-easy-pct">0%</span>
+            <div class="kpi-mini-bar"><div class="kpi-mini-fill easy" id="kpi-easy-bar"></div></div>
           </div>
           <div class="kpi-card kpi-medium">
             <span class="kpi-label">Medium</span>
             <span class="kpi-value" id="kpi-medium">0</span>
             <span class="kpi-sub" id="kpi-medium-pct">0%</span>
+            <div class="kpi-mini-bar"><div class="kpi-mini-fill medium" id="kpi-medium-bar"></div></div>
           </div>
           <div class="kpi-card kpi-hard">
             <span class="kpi-label">Hard</span>
             <span class="kpi-value" id="kpi-hard">0</span>
             <span class="kpi-sub" id="kpi-hard-pct">0%</span>
+            <div class="kpi-mini-bar"><div class="kpi-mini-fill hard" id="kpi-hard-bar"></div></div>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card kpi-streak">
             <span class="kpi-label">Current Streak</span>
             <span class="kpi-value" id="kpi-streak">0d</span>
             <span class="kpi-sub" id="kpi-longest-streak">Longest: 0d</span>
+          </div>
+        </div>
+
+        <div class="overview-telemetry-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Weekly Solve Velocity</h2>
+                <span class="panel-meta" id="velocity-meta">Last 8 weeks of unique problems</span>
+              </div>
+              <span class="badge" id="velocity-delta-badge">0 this week</span>
+            </div>
+            <div id="weekly-velocity-chart" class="velocity-chart-wrap"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Difficulty &amp; Language Mix</h2>
+                <span class="panel-meta" id="perf-summary">No runtime metrics yet</span>
+              </div>
+            </div>
+            <div class="mix-donut-layout">
+              <div id="difficulty-donut-wrap" class="difficulty-donut-wrap"></div>
+              <div class="mix-details-col">
+                <div id="difficulty-bar-wrap" class="diff-bar-wrap"></div>
+                <div id="language-chips" class="lang-chips"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>DSA Readiness</h2>
+                <span class="panel-meta" id="overview-readiness-sub">29 core categories</span>
+              </div>
+              <button class="btn btn-link" data-jump-tab="topics" type="button">Explore →</button>
+            </div>
+            <div id="overview-readiness-gauge" class="readiness-gauge-wrap"></div>
           </div>
         </div>
 
@@ -130,11 +252,13 @@
 
           <div class="panel">
             <div class="panel-head">
-              <h2>Difficulty &amp; Language Mix</h2>
-              <span class="panel-meta" id="perf-summary">No runtime metrics yet</span>
+              <div>
+                <h2>Recent Synced Activity</h2>
+                <span class="panel-meta">Latest unique accepted problems</span>
+              </div>
+              <button class="btn btn-link" data-jump-tab="history" type="button">Full History →</button>
             </div>
-            <div id="difficulty-bar-wrap" class="diff-bar-wrap"></div>
-            <div id="language-chips" class="lang-chips"></div>
+            <div id="overview-recent-feed" class="perf-list"></div>
             <h3 class="subhead">Recent Performance Tracker</h3>
             <div id="performance-list" class="perf-list"></div>
           </div>
@@ -156,8 +280,29 @@
       <section id="tab-topics" class="tab-panel">
         <div class="panel">
           <div class="panel-head">
-            <h2>29 DSA Categories — Topic Mastery Tracker</h2>
-            <input id="topic-search" type="search" class="input" placeholder="Filter topics..." />
+            <div>
+              <h2>29 DSA Categories — Topic Mastery Tracker</h2>
+              <span class="panel-meta" id="topics-filtered-meta">Click any category card to filter its solved problems in History</span>
+            </div>
+            <div class="filters-row">
+              <input id="topic-search" type="search" class="input" placeholder="Filter topics..." />
+              <select id="topic-sort-select" class="input" aria-label="Sort topics">
+                <option value="default">Sort: Roadmap Order</option>
+                <option value="mastery-desc">Sort: Highest Mastery</option>
+                <option value="solved-desc">Sort: Most Solved</option>
+                <option value="critical-first">Sort: Critical Importance</option>
+                <option value="needs-focus">Sort: Needs Focus</option>
+              </select>
+            </div>
+          </div>
+          <div id="topic-tier-filters" class="tier-filter-pills" role="group" aria-label="Filter by mastery tier">
+            <button type="button" class="filter-pill active" data-tier="">All Tiers</button>
+            <button type="button" class="filter-pill" data-tier="Hero">Hero</button>
+            <button type="button" class="filter-pill" data-tier="Master">Master</button>
+            <button type="button" class="filter-pill" data-tier="Proficient">Proficient</button>
+            <button type="button" class="filter-pill" data-tier="Developing">Developing</button>
+            <button type="button" class="filter-pill" data-tier="Beginner">Beginner</button>
+            <button type="button" class="filter-pill" data-tier="Unexplored">Unexplored</button>
           </div>
           <div id="topics-summary-bar" class="topics-summary-bar"></div>
           <div id="topics-grid" class="topics-grid"></div>
@@ -176,9 +321,43 @@
 
       <!-- TAB: HISTORY & DIFFS -->
       <section id="tab-history" class="tab-panel">
+        <div class="panel" id="mobile-import-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Import Missed / Mobile Submissions by Date</h2>
+              <span class="panel-meta">Pull accepted submissions made from mobile or other devices directly from your signed-in LeetCode account</span>
+            </div>
+            <div class="filters-row">
+              <button type="button" class="btn btn-secondary btn-xs import-preset-btn" data-days="0">Today</button>
+              <button type="button" class="btn btn-secondary btn-xs import-preset-btn" data-days="6">Last 7 Days</button>
+              <button type="button" class="btn btn-secondary btn-xs import-preset-btn" data-days="29">Last 30 Days</button>
+            </div>
+          </div>
+          <div class="filters-row">
+            <label class="date-field">
+              <span>From</span>
+              <input id="import-start-date" type="date" class="input" />
+            </label>
+            <label class="date-field">
+              <span>To</span>
+              <input id="import-end-date" type="date" class="input" />
+            </label>
+            <select id="import-origin-select" class="input" aria-label="LeetCode domain">
+              <option value="https://leetcode.com">leetcode.com</option>
+              <option value="https://leetcode.cn">leetcode.cn</option>
+            </select>
+            <button id="scan-missed-btn" class="btn btn-secondary" type="button">Scan Date(s)</button>
+            <button id="import-missed-btn" class="btn btn-primary" type="button">Import Missed to GitHub</button>
+          </div>
+          <div id="missed-preview-list" class="missed-preview-list"></div>
+        </div>
+
         <div class="panel">
           <div class="panel-head">
-            <h2>Synchronized Solution History</h2>
+            <div>
+              <h2>Synchronized Solution History</h2>
+              <span class="panel-meta" id="history-count-meta">0 solved problems</span>
+            </div>
             <div class="filters-row">
               <input id="history-search" type="search" class="input" placeholder="Search title or #..." />
               <select id="history-diff-filter" class="input">
@@ -190,6 +369,11 @@
               <select id="history-topic-filter" class="input">
                 <option value="">All Topics</option>
               </select>
+              <select id="history-lang-filter" class="input" aria-label="Filter by language">
+                <option value="">All Languages</option>
+              </select>
+              <button id="history-toggle-all-dates-btn" class="btn btn-secondary btn-xs" type="button">Collapse All</button>
+              <button id="history-clear-filters-btn" class="btn btn-secondary btn-xs hidden" type="button">Clear Filters</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -220,6 +404,8 @@
               <select id="diff-old-select" class="input" aria-label="Base version"></select>
               <button id="swap-diff-btn" class="btn btn-secondary btn-xs" type="button" title="Swap versions">⇄</button>
               <select id="diff-new-select" class="input" aria-label="Target version"></select>
+              <button id="diff-mode-toggle" class="btn btn-secondary btn-xs" type="button">Split View</button>
+              <a id="diff-github-link" class="btn btn-secondary btn-xs hidden" target="_blank" rel="noreferrer">Open on GitHub ↗</a>
               <button id="copy-diff-code-btn" class="btn btn-secondary btn-xs" type="button">Copy Code</button>
               <button id="close-diff-btn" class="btn btn-secondary btn-xs" type="button">Close</button>
             </div>
@@ -233,8 +419,18 @@
       <section id="tab-revisions" class="tab-panel">
         <div class="panel">
           <div class="panel-head">
-            <h2>Revision Notebook</h2>
-            <span class="panel-meta">Flag problems from History to schedule spaced review</span>
+            <div>
+              <h2>Revision Notebook</h2>
+              <span class="panel-meta" id="revisions-summary-meta">Flag problems from History to schedule spaced review</span>
+            </div>
+            <div class="filters-row">
+              <input id="revision-search" type="search" class="input" placeholder="Search flagged problems..." />
+              <div id="revision-filter-pills" class="tier-filter-pills" style="margin-bottom:0">
+                <button type="button" class="filter-pill active" data-rev-filter="all">All</button>
+                <button type="button" class="filter-pill" data-rev-filter="due">Due Now</button>
+                <button type="button" class="filter-pill" data-rev-filter="reviewed">Reviewed</button>
+              </div>
+            </div>
           </div>
           <div id="revisions-list" class="revisions-list"></div>
         </div>
@@ -249,8 +445,13 @@
               <span id="gh-badge" class="badge">Not Connected</span>
             </div>
             <p class="help-text">
-              Use a <strong>Fine-Grained Personal Access Token</strong> scoped strictly to your DSA repository with <code>Contents: Read &amp; Write</code> and <code>Metadata: Read</code>. Tokens are stored only locally in your browser.
+              Use a <strong>Fine-Grained Personal Access Token</strong> scoped strictly to your DSA repository with:
             </p>
+            <div class="tier-filter-pills" style="margin-bottom:12px">
+              <span class="badge success">Contents: Read &amp; Write</span>
+              <span class="badge success">Metadata: Read</span>
+              <span class="badge">Stored locally in browser</span>
+            </div>
             <div class="form-group">
               <label for="gh-token-input">GitHub Personal Access Token</label>
               <input id="gh-token-input" type="password" class="input" placeholder="github_pat_..." autocomplete="off" />
@@ -282,7 +483,7 @@
               <button id="restore-gh-btn" class="btn btn-secondary" type="button">Restore Dashboard from GitHub</button>
               <button id="backup-gh-btn" class="btn btn-secondary" type="button">Backup &amp; Update GitHub README</button>
             </div>
-            <p class="help-text" style="margin-top:8px;margin-bottom:0">
+            <p class="help-text" style="margin-top:10px;margin-bottom:0">
               Your solved history, dates, and revision notes are backed up to <code>.leetcode-autosync/state.json</code> in your GitHub repo so reinstalling or switching browsers never loses your progress.
             </p>
 
@@ -313,8 +514,20 @@
 
         <div class="panel">
           <div class="panel-head">
-            <h2>Synchronization Logs</h2>
-            <span class="panel-meta">Immutable Progression Ledger · Saved to GitHub</span>
+            <div>
+              <h2>Synchronization Logs</h2>
+              <span class="panel-meta">Immutable Progression Ledger · Saved to GitHub</span>
+            </div>
+            <div class="filters-row">
+              <input id="logs-search" type="search" class="input" placeholder="Filter logs..." />
+              <div id="logs-level-filters" class="tier-filter-pills" style="margin-bottom:0">
+                <button type="button" class="filter-pill active" data-level="">All</button>
+                <button type="button" class="filter-pill" data-level="success">Success</button>
+                <button type="button" class="filter-pill" data-level="info">Info</button>
+                <button type="button" class="filter-pill" data-level="warning">Warning</button>
+                <button type="button" class="filter-pill" data-level="error">Error</button>
+              </div>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -337,7 +550,10 @@
       <section id="tab-settings" class="tab-panel">
         <div class="panel">
           <div class="panel-head">
-            <h2>Extension &amp; Repository Preferences</h2>
+            <div>
+              <h2>Extension &amp; Repository Preferences</h2>
+              <span class="panel-meta">Control folder naming, duplicate handling, and automatic README generation</span>
+            </div>
           </div>
           <div class="settings-grid">
             <label class="checkbox-row">
@@ -361,21 +577,23 @@
               <span>Automatically update repository README.md &amp; metadata.json</span>
             </label>
 
-            <div class="form-group">
-              <label for="set-folder-style">Folder Naming Style</label>
-              <select id="set-folder-style" class="input">
-                <option value="title">Title Case (Arrays/Easy/0001-two-sum/0001-two-sum.py)</option>
-                <option value="kebab">kebab-case (arrays/easy/0001-two-sum/0001-two-sum.py)</option>
-              </select>
-            </div>
+            <div class="panel-grid-2" style="margin-top:8px">
+              <div class="form-group">
+                <label for="set-folder-style">Folder Naming Style</label>
+                <select id="set-folder-style" class="input">
+                  <option value="title">Title Case (Arrays/Easy/0001-two-sum/0001-two-sum.py)</option>
+                  <option value="kebab">kebab-case (arrays/easy/0001-two-sum/0001-two-sum.py)</option>
+                </select>
+              </div>
 
-            <div class="form-group">
-              <label for="set-versioning">Duplicate / Resubmission Policy</label>
-              <select id="set-versioning" class="input">
-                <option value="overwrite">Update canonical file (Git keeps commit history)</option>
-                <option value="versioned">Create versioned files (.v2, .v3)</option>
-                <option value="skip-if-language-exists">Skip if language already solved</option>
-              </select>
+              <div class="form-group">
+                <label for="set-versioning">Duplicate / Resubmission Policy</label>
+                <select id="set-versioning" class="input">
+                  <option value="overwrite">Update canonical file (Git keeps commit history)</option>
+                  <option value="versioned">Create versioned files (.v2, .v3)</option>
+                  <option value="skip-if-language-exists">Skip if language already solved</option>
+                </select>
+              </div>
             </div>
 
             <div class="form-group">
@@ -400,6 +618,21 @@
     </main>
   </div>
 
+  <!-- COMMAND PALETTE MODAL -->
+  <div id="cmd-palette-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Quick command palette">
+    <div class="modal-card cmd-palette-card">
+      <div class="cmd-search-bar">
+        <svg class="lucide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input id="cmd-palette-input" type="text" placeholder="Jump to tab, DSA topic, or solved problem (# or title)..." autocomplete="off" />
+        <kbd class="kbd-hint">Esc</kbd>
+      </div>
+      <div id="cmd-palette-results" class="cmd-results-list"></div>
+    </div>
+  </div>
+
   <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
     <div class="modal-card">
       <div class="panel-head">
@@ -407,9 +640,10 @@
         <button id="close-help-modal-btn" class="btn btn-secondary btn-xs" type="button">Close</button>
       </div>
       <div class="help-modal-body">
-        <p><strong>1. GitHub Token Setup:</strong> Use a Fine-Grained Personal Access Token scoped to your DSA repository with <code>Contents: Read &amp; Write</code> and <code>Metadata: Read</code>.</p>
-        <p><strong>2. Missing Data After Reinstall:</strong> Click <strong>Sync from GitHub</strong> in the top bar to restore solved counts, dates, and revision notes from <code>.leetcode-autosync/state.json</code>.</p>
-        <p><strong>3. Extension Reloaded:</strong> Always refresh open LeetCode tabs after reloading the unpacked extension.</p>
+        <p><strong>1. Quick Shortcuts:</strong> Press <code>Ctrl+K</code> (or <code>⌘K</code>) anywhere in the dashboard to jump directly to any problem code, topic, or tab.</p>
+        <p><strong>2. GitHub Token Setup:</strong> Use a Fine-Grained Personal Access Token scoped to your DSA repository with <code>Contents: Read &amp; Write</code> and <code>Metadata: Read</code>.</p>
+        <p><strong>3. Missing Data After Reinstall:</strong> Click <strong>Sync from GitHub</strong> in the top bar to restore solved counts, dates, and revision notes from <code>.leetcode-autosync/state.json</code>.</p>
+        <p><strong>4. Extension Reloaded:</strong> Always refresh open LeetCode tabs after reloading the unpacked extension.</p>
         <p><strong>Author &amp; Support:</strong> Roshan Reddy Basava — <a href="https://www.linkedin.com/in/roshan-reddy-basava-54b449322" target="_blank" rel="noopener noreferrer">LinkedIn Profile</a></p>
       </div>
     </div>

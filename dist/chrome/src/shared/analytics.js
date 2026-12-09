@@ -87,7 +87,7 @@ export function buildUniqueProblemsMap(submissions = []) {
         secondaryTopics: sub.secondaryTopics || [],
         languages: [sub.languageLabel || sub.language],
         versions: [sub],
-        latestAt: sub.syncedAt || sub.submittedAt || new Date().toISOString(),
+        latestAt: sub.submittedAt || sub.syncedAt || new Date().toISOString(),
         latestFilePath: sub.filePath,
         latestRuntime: sub.runtime || null,
         latestRuntimePercentile: sub.runtimePercentile ?? null,
@@ -101,10 +101,10 @@ export function buildUniqueProblemsMap(submissions = []) {
         existing.languages.push(langLabel);
       }
       existing.versions.push(sub);
-      const subTime = new Date(sub.syncedAt || sub.submittedAt || 0).getTime();
+      const subTime = new Date(sub.submittedAt || sub.syncedAt || 0).getTime();
       const prevTime = new Date(existing.latestAt || 0).getTime();
       if (subTime >= prevTime) {
-        existing.latestAt = sub.syncedAt || sub.submittedAt;
+        existing.latestAt = sub.submittedAt || sub.syncedAt;
         existing.difficulty = difficulty;
         existing.primaryTopicId = sub.primaryTopicId || existing.primaryTopicId;
         existing.primaryTopicLabel = sub.primaryTopicLabel || existing.primaryTopicLabel;
@@ -520,7 +520,7 @@ function groupSubmissionsByDate(submissions = []) {
   const dailyMap = new Map();
   for (const sub of submissions) {
     if (sub.syncStatus && sub.syncStatus !== 'synced') continue;
-    const rawDate = sub.syncedAt || sub.submittedAt;
+    const rawDate = sub.submittedAt || sub.syncedAt;
     if (!rawDate) continue;
     const d = new Date(rawDate);
     if (Number.isNaN(d.getTime())) continue;
@@ -758,4 +758,106 @@ export function buildRevisionList(submissions = [], revisions = {}, now = new Da
   }
 
   return items.sort((a, b) => Number(b.isDue) - Number(a.isDue));
+}
+
+/**
+ * Groups problems chronologically by local date (Today, Yesterday, or formatted date).
+ */
+export function groupProblemsByDate(problems = [], now = new Date()) {
+  const todayKey = toLocalDateKey(now);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yesterday);
+
+  const sorted = [...problems].sort(
+    (a, b) => new Date(b.latestAt || 0).getTime() - new Date(a.latestAt || 0).getTime()
+  );
+
+  const groupsMap = new Map();
+  for (const problem of sorted) {
+    const d = new Date(problem.latestAt || 0);
+    const valid = !Number.isNaN(d.getTime()) && d.getTime() > 0;
+    const dateKey = valid ? toLocalDateKey(d) : 'unknown';
+
+    if (!groupsMap.has(dateKey)) {
+      let label = 'Unknown Date';
+      let dateSubtitle = '';
+      if (valid) {
+        const formatted = `${SHORT_DAYS[d.getDay()]}, ${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+        if (dateKey === todayKey) {
+          label = 'Today';
+          dateSubtitle = formatted;
+        } else if (dateKey === yesterdayKey) {
+          label = 'Yesterday';
+          dateSubtitle = formatted;
+        } else {
+          label = formatted;
+        }
+      }
+      groupsMap.set(dateKey, {
+        dateKey,
+        label,
+        dateSubtitle,
+        items: [],
+      });
+    }
+    groupsMap.get(dateKey).items.push(problem);
+  }
+
+  return Array.from(groupsMap.values());
+}
+
+/**
+ * Computes weekly solved velocity (unique problems per week) over the last `weeksCount` weeks.
+ */
+export function computeWeeklyVelocity(submissions = [], weeksCount = 8, now = new Date()) {
+  const dailyMap = groupSubmissionsByDate(submissions);
+  const currentDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const currentWeekStart = new Date(currentDay);
+  currentWeekStart.setDate(currentDay.getDate() - currentDay.getDay());
+
+  const weeks = [];
+  for (let w = weeksCount - 1; w >= 0; w--) {
+    const start = new Date(currentWeekStart);
+    start.setDate(currentWeekStart.getDate() - w * 7);
+    const seenSlugs = new Set();
+    let easy = 0;
+    let medium = 0;
+    let hard = 0;
+
+    for (let dOffset = 0; dOffset < 7; dOffset++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + dOffset);
+      const dayItems = dailyMap.get(toLocalDateKey(d)) || [];
+      for (const item of dayItems) {
+        const key = (item.slug || item.title || '').toLowerCase();
+        if (!key || seenSlugs.has(key)) continue;
+        seenSlugs.add(key);
+        if (item.difficulty === 'Easy') easy += 1;
+        else if (item.difficulty === 'Hard') hard += 1;
+        else medium += 1;
+      }
+    }
+
+    const label = `${SHORT_MONTHS[start.getMonth()]} ${start.getDate()}`;
+    weeks.push({
+      weekStart: toLocalDateKey(start),
+      label,
+      count: seenSlugs.size,
+      easy,
+      medium,
+      hard,
+    });
+  }
+
+  const totalInWindow = weeks.reduce((acc, w) => acc + w.count, 0);
+  const currentWeekCount = weeks.length ? weeks[weeks.length - 1].count : 0;
+  const previousWeekCount = weeks.length > 1 ? weeks[weeks.length - 2].count : 0;
+
+  return {
+    weeks,
+    totalInWindow,
+    currentWeekCount,
+    previousWeekCount,
+    delta: currentWeekCount - previousWeekCount,
+  };
 }
