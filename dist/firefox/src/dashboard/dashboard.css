@@ -2053,3 +2053,177 @@ body.theme-light .action-pill.revise-btn.active {
   color: var(--muted);
 }
 
+/* TARGETS & ENGAGEMENT MILESTONES */
+.targets-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.target-goal-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.target-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.target-goal-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.target-goal-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.target-recommend-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 197, 94, 0.28);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.target-recommend-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.target-recommend-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.target-recommend-title {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.target-recommend-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.milestones-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 9px;
+}
+
+.milestone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.milestone-card.unlocked {
+  border-color: rgba(34, 197, 94, 0.38);
+  background: linear-gradient(180deg, rgba(34, 197, 94, 0.1), rgba(34, 197, 94, 0.03));
+}
+
+.milestone-card.maxed {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: linear-gradient(180deg, rgba(234, 179, 8, 0.14), rgba(249, 115, 22, 0.04));
+}
+
+.badge.gold {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.25), rgba(249, 115, 22, 0.25));
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.4);
+}
+
+body.theme-light .badge.gold {
+  color: #854d0e;
+}
+
+.target-stretch-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(56, 189, 248, 0.09);
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.milestone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.milestone-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.milestone-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.milestone-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.milestone-foot span {
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.velocity-bars {
+  position: relative;
+}
+
+.velocity-target-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed rgba(34, 197, 94, 0.55);
+  pointer-events: none;
+}
+
+.velocity-target-tag {
+  position: absolute;
+  right: 0;
+  top: -16px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--surface);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+

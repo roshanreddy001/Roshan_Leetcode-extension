@@ -861,3 +861,310 @@ export function computeWeeklyVelocity(submissions = [], weeksCount = 8, now = ne
     delta: currentWeekCount - previousWeekCount,
   };
 }
+
+const STREAK_MILESTONES = [3, 7, 14, 30, 50, 100, 180, 365];
+
+const ROMAN_TIERS = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+
+function evaluateTieredMilestone({
+  id,
+  title,
+  current,
+  tiers,
+  describeNext,
+  describeMaxed,
+}) {
+  const maxTier = tiers.length;
+  let tierLevel = 0;
+  for (const t of tiers) {
+    if (current >= t) tierLevel += 1;
+    else break;
+  }
+  const maxed = tierLevel >= maxTier;
+  const nextTarget = maxed ? tiers[maxTier - 1] : tiers[tierLevel];
+  const progressPercent = maxed
+    ? 100
+    : Math.min(100, Math.round((current / Math.max(1, nextTarget)) * 100));
+
+  return {
+    id,
+    title,
+    description: maxed ? describeMaxed(nextTarget) : describeNext(nextTarget),
+    unlocked: tierLevel > 0,
+    maxed,
+    tierLevel,
+    maxTier,
+    tierLabel: maxed ? 'Maxed' : tierLevel > 0 ? `Tier ${ROMAN_TIERS[tierLevel] || tierLevel}` : 'Locked',
+    current,
+    target: nextTarget,
+    progressPercent,
+  };
+}
+
+function countWeeksHittingTarget(submissions = [], weeklyTarget = 7) {
+  const dailyMap = groupSubmissionsByDate(submissions);
+  const weekTotals = new Map();
+  for (const [dateKey, problems] of dailyMap.entries()) {
+    const parts = dateKey.split('-').map(Number);
+    if (parts.length !== 3) continue;
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    const weekStart = new Date(d);
+    weekStart.setDate(d.getDate() - d.getDay());
+    const wkKey = toLocalDateKey(weekStart);
+    if (!weekTotals.has(wkKey)) weekTotals.set(wkKey, new Set());
+    const set = weekTotals.get(wkKey);
+    for (const p of problems) {
+      const slug = (p.slug || p.title || '').toLowerCase();
+      if (slug) set.add(slug);
+    }
+  }
+  let count = 0;
+  for (const set of weekTotals.values()) {
+    if (set.size >= weeklyTarget) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Computes daily/weekly solve targets, streak protection state, recommended next focus,
+ * and multi-tier unlockable engagement milestones so progression never stalls.
+ */
+export function computeEngagementProgress({
+  submissions = [],
+  settings = {},
+  overview = null,
+  mastery = null,
+  calendar = null,
+  velocity = null,
+  revisions = {},
+  now = new Date(),
+} = {}) {
+  const ov = overview || computeOverviewStats(submissions);
+  const mast = mastery || computeTopicMastery(submissions);
+  const cal = calendar || buildContributionCalendar(submissions, 182, now);
+  const vel = velocity || computeWeeklyVelocity(submissions, 8, now);
+
+  const dailyTarget = Math.max(1, Math.min(50, Number(settings.dailyTarget) || 1));
+  const weeklyTarget = Math.max(1, Math.min(200, Number(settings.weeklyTarget) || 7));
+  const weeklyMediumHardTarget = Math.max(
+    0,
+    Math.min(100, settings.weeklyMediumHardTarget != null ? Number(settings.weeklyMediumHardTarget) : 3)
+  );
+
+  const todayCell = cal.cells?.[cal.cells.length - 1];
+  const todaySolved = todayCell?.count || 0;
+  const dailyPercent = Math.min(100, Math.round((todaySolved / dailyTarget) * 100));
+  const dailyRemaining = Math.max(0, dailyTarget - todaySolved);
+  const dailyComplete = todaySolved >= dailyTarget;
+
+  const currentWeek = vel.weeks?.[vel.weeks.length - 1] || { count: 0, medium: 0, hard: 0 };
+  const weekSolved = currentWeek.count || 0;
+  const weeklyPercent = Math.min(100, Math.round((weekSolved / weeklyTarget) * 100));
+  const weeklyRemaining = Math.max(0, weeklyTarget - weekSolved);
+  const weeklyComplete = weekSolved >= weeklyTarget;
+
+  const weekMediumHardSolved = (currentWeek.medium || 0) + (currentWeek.hard || 0);
+  const weeklyMediumHardPercent =
+    weeklyMediumHardTarget > 0
+      ? Math.min(100, Math.round((weekMediumHardSolved / weeklyMediumHardTarget) * 100))
+      : 100;
+  const weeklyMediumHardRemaining = Math.max(0, weeklyMediumHardTarget - weekMediumHardSolved);
+  const weeklyMediumHardComplete = weekMediumHardSolved >= weeklyMediumHardTarget;
+
+  const allTargetsComplete = dailyComplete && weeklyComplete && weeklyMediumHardComplete;
+
+  const currentStreak = cal.currentStreak || 0;
+  const longestStreak = cal.longestStreak || 0;
+  const streakAtRisk = currentStreak > 0 && todaySolved === 0;
+  const nextStreakMilestone =
+    STREAK_MILESTONES.find((m) => m > currentStreak) || currentStreak + 30;
+  const daysToStreakMilestone = Math.max(0, nextStreakMilestone - currentStreak);
+
+  // Recommend highest-impact next action (due revision, closest/critical topic gap, or mastery upkeep)
+  const revItems = buildRevisionList(submissions, revisions, now);
+  const dueRevisions = revItems.filter((r) => r.isDue);
+
+  const importanceRank = { Critical: 3, High: 2, Medium: 1 };
+  const candidateTopics = (mast.topics || [])
+    .filter((t) => t.nextTier)
+    .sort((a, b) => {
+      const aStarted = a.total > 0 ? 1 : 0;
+      const bStarted = b.total > 0 ? 1 : 0;
+      if (aStarted !== bStarted) return bStarted - aStarted;
+      const aImp = importanceRank[a.importance] || 1;
+      const bImp = importanceRank[b.importance] || 1;
+      if (aImp !== bImp) return bImp - aImp;
+      const aGap = a.nextTier?.remaining?.total ?? 99;
+      const bGap = b.nextTier?.remaining?.total ?? 99;
+      return aGap - bGap;
+    });
+
+  const focusTopic = candidateTopics[0] || null;
+  let recommendedTarget = null;
+  if (dueRevisions.length > 0 && todaySolved > 0) {
+    recommendedTarget = {
+      type: 'revision',
+      title: `Review ${dueRevisions.length} due problem(s)`,
+      subtitle: `Spaced repetition keeps retention sharp (${dueRevisions[0].title})`,
+      slug: dueRevisions[0].slug,
+    };
+  } else if (focusTopic && focusTopic.nextTier) {
+    const rem = focusTopic.nextTier.remaining;
+    const parts = [];
+    if (rem.hard > 0) parts.push(`${rem.hard} Hard`);
+    if (rem.medium > 0) parts.push(`${rem.medium} Medium`);
+    if (rem.easy > 0) parts.push(`${rem.easy} Easy`);
+    const gapText = parts.length > 0 ? parts.join(' + ') : `${Math.max(1, rem.total)} problem(s)`;
+    recommendedTarget = {
+      type: 'topic',
+      topicId: focusTopic.id,
+      topicLabel: focusTopic.label,
+      importance: focusTopic.importance,
+      nextLevel: focusTopic.nextTier.level,
+      title: `${focusTopic.label} → ${focusTopic.nextTier.level}`,
+      subtitle: `Solve ${gapText} to unlock ${focusTopic.nextTier.level} tier`,
+    };
+  } else {
+    recommendedTarget = {
+      type: 'mastered',
+      title: 'All 29 DSA Categories at Hero Tier!',
+      subtitle:
+        dueRevisions.length > 0
+          ? `${dueRevisions.length} spaced review(s) ready — or explore Database / JS tracks.`
+          : 'Maintain your daily streak, tackle Hard problems, or explore Specialized Tracks.',
+    };
+  }
+
+  const languageCount = Object.keys(ov.byLanguage || {}).length;
+  const masterOrHeroCount = (mast.tierCounts?.Master || 0) + (mast.tierCounts?.Hero || 0);
+  const heroCount = mast.tierCounts?.Hero || 0;
+  const weeksHitCount = countWeeksHittingTarget(submissions, weeklyTarget);
+  const totalReviewsCompleted = Object.values(revisions || {}).reduce(
+    (sum, r) => sum + (Number(r?.reviewCount) || 0),
+    0
+  );
+
+  const milestones = [
+    evaluateTieredMilestone({
+      id: 'first-solve',
+      title: 'Problem Volume',
+      current: ov.totalSolved || 0,
+      tiers: [1, 25, 50, 100, 250, 500, 1000],
+      describeNext: (t) => `Solve ${t} unique LeetCode problem${t === 1 ? '' : 's'}`,
+      describeMaxed: (t) => `Grandmaster volume achieved (${t}+ unique solved)!`,
+    }),
+    evaluateTieredMilestone({
+      id: 'weekly-goal',
+      title: 'Weekly Pace',
+      current: weeksHitCount,
+      tiers: [1, 2, 4, 8, 12, 26, 52],
+      describeNext: (t) => `Hit your ${weeklyTarget}/wk target in ${t} week${t === 1 ? '' : 's'}`,
+      describeMaxed: (t) => `Full year of weekly targets conquered (${t}+ weeks)!`,
+    }),
+    evaluateTieredMilestone({
+      id: 'streak-ladder',
+      title: 'Streak Builder',
+      current: longestStreak,
+      tiers: [3, 7, 14, 30, 60, 100, 180, 365],
+      describeNext: (t) => `Reach a ${t}-day solving streak`,
+      describeMaxed: (t) => `365+ day unbroken consistency legend (${t}d)!`,
+    }),
+    evaluateTieredMilestone({
+      id: 'topic-explorer',
+      title: 'DSA Explorer',
+      current: mast.coveredTopicsCount || 0,
+      tiers: [5, 10, 15, 22, 29],
+      describeNext: (t) => `Practice ${t} of the 29 DSA categories`,
+      describeMaxed: () => 'All 29 DSA categories explored!',
+    }),
+    evaluateTieredMilestone({
+      id: 'hard-hitter',
+      title: 'Hard Hitter',
+      current: ov.hard || 0,
+      tiers: [1, 5, 10, 25, 50, 100, 200],
+      describeNext: (t) => `Solve ${t} Hard problem${t === 1 ? '' : 's'}`,
+      describeMaxed: (t) => `Hard problem powerhouse (${t}+ Hard solved)!`,
+    }),
+    evaluateTieredMilestone({
+      id: 'polyglot',
+      title: 'Polyglot Coder',
+      current: languageCount,
+      tiers: [2, 3, 5, 7],
+      describeNext: (t) => `Sync accepted solutions in ${t} languages`,
+      describeMaxed: (t) => `Polyglot master across ${t}+ languages!`,
+    }),
+    evaluateTieredMilestone({
+      id: 'category-master',
+      title: 'Category Master',
+      current: masterOrHeroCount,
+      tiers: [1, 3, 5, 10, 20, 29],
+      describeNext: (t) => `Reach Master/Hero tier in ${t} DSA topic${t === 1 ? '' : 's'}`,
+      describeMaxed: () => 'Mastered all 29 DSA categories!',
+    }),
+    evaluateTieredMilestone({
+      id: 'heroic-depth',
+      title: 'Heroic Depth',
+      current: heroCount,
+      tiers: [1, 3, 5, 10, 20, 29],
+      describeNext: (t) => `Reach Hero tier in ${t} DSA topic${t === 1 ? '' : 's'}`,
+      describeMaxed: () => 'All 29 DSA categories at Hero tier!',
+    }),
+    evaluateTieredMilestone({
+      id: 'spaced-reviewer',
+      title: 'Retention Master',
+      current: totalReviewsCompleted,
+      tiers: [1, 5, 15, 30, 60, 120],
+      describeNext: (t) => `Complete ${t} spaced-repetition review${t === 1 ? '' : 's'}`,
+      describeMaxed: (t) => `Spaced-repetition veteran (${t}+ reviews)!`,
+    }),
+  ];
+
+  const unlockedTiersCount = milestones.reduce((sum, m) => sum + m.tierLevel, 0);
+  const totalTiersCount = milestones.reduce((sum, m) => sum + m.maxTier, 0);
+  const allMilestonesMaxed = totalTiersCount > 0 && unlockedTiersCount >= totalTiersCount;
+  const tierRatio = totalTiersCount > 0 ? unlockedTiersCount / totalTiersCount : 0;
+  const rankTitle = allMilestonesMaxed
+    ? 'Grandmaster Legend'
+    : tierRatio >= 0.75
+      ? 'Grandmaster'
+      : tierRatio >= 0.5
+        ? 'Veteran'
+        : tierRatio >= 0.25
+          ? 'Challenger'
+          : unlockedTiersCount > 0
+            ? 'Builder'
+            : 'Initiate';
+
+  return {
+    dailyTarget,
+    todaySolved,
+    dailyPercent,
+    dailyRemaining,
+    dailyComplete,
+    weeklyTarget,
+    weekSolved,
+    weeklyPercent,
+    weeklyRemaining,
+    weeklyComplete,
+    weeklyMediumHardTarget,
+    weekMediumHardSolved,
+    weeklyMediumHardPercent,
+    weeklyMediumHardRemaining,
+    weeklyMediumHardComplete,
+    allTargetsComplete,
+    currentStreak,
+    longestStreak,
+    streakAtRisk,
+    nextStreakMilestone,
+    daysToStreakMilestone,
+    dueRevisionsCount: dueRevisions.length,
+    recommendedTarget,
+    milestones,
+    unlockedCount: milestones.filter((m) => m.unlocked).length,
+    totalMilestones: milestones.length,
+    unlockedTiersCount,
+    totalTiersCount,
+    allMilestonesMaxed,
+    rankTitle,
+  };
+}

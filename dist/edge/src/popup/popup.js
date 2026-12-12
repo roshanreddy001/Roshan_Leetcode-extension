@@ -1,5 +1,9 @@
 import { browserAPI, detectBrowserFamily } from '../shared/browser-api.js';
-import { buildRevisionList, computeOverviewStats } from '../shared/analytics.js';
+import {
+  buildRevisionList,
+  computeEngagementProgress,
+  computeOverviewStats,
+} from '../shared/analytics.js';
 import { DSA_TOPICS, SPECIALIZED_TRACKS } from '../shared/constants.js';
 import { StorageManager } from '../shared/storage.js';
 
@@ -41,6 +45,44 @@ async function initPopup() {
   document.getElementById('stat-easy').textContent = String(stats.easy);
   document.getElementById('stat-medium').textContent = String(stats.medium);
   document.getElementById('stat-hard').textContent = String(stats.hard);
+
+  // Targets & streak engagement
+  const engagement = computeEngagementProgress({
+    submissions,
+    settings,
+    overview: stats,
+    revisions,
+  });
+  document.getElementById('popup-daily-text').textContent = `${engagement.todaySolved} / ${engagement.dailyTarget}`;
+  document.getElementById('popup-weekly-text').textContent = `${engagement.weekSolved} / ${engagement.weeklyTarget}`;
+  document.getElementById('popup-daily-fill').style.width = `${engagement.dailyPercent}%`;
+  document.getElementById('popup-weekly-fill').style.width = `${engagement.weeklyPercent}%`;
+
+  const streakBadge = document.getElementById('popup-streak-badge');
+  if (streakBadge) {
+    streakBadge.textContent = `${engagement.currentStreak}d streak`;
+    streakBadge.className = `streak-pill${
+      engagement.streakAtRisk ? ' at-risk' : engagement.dailyComplete ? ' done' : ''
+    }`;
+  }
+  const nudgeEl = document.getElementById('popup-target-nudge');
+  if (nudgeEl) {
+    if (engagement.streakAtRisk) {
+      nudgeEl.textContent = `Protect your ${engagement.currentStreak}d streak — solve ${engagement.dailyRemaining} problem today!`;
+      nudgeEl.className = 'target-nudge at-risk';
+    } else if (engagement.dailyComplete && engagement.weeklyComplete) {
+      nudgeEl.textContent = engagement.allMilestonesMaxed
+        ? `All targets hit · ${engagement.rankTitle} (all tiers mastered)!`
+        : `All targets hit · ${engagement.rankTitle} (${engagement.unlockedTiersCount}/${engagement.totalTiersCount} tiers).`;
+      nudgeEl.className = 'target-nudge complete';
+    } else if (engagement.dailyComplete) {
+      nudgeEl.textContent = `Daily target hit! ${engagement.weeklyRemaining} more this week for your ${engagement.weeklyTarget}-problem goal.`;
+      nudgeEl.className = 'target-nudge complete';
+    } else {
+      nudgeEl.textContent = `${engagement.dailyRemaining} more today · ${engagement.weeklyRemaining} left for weekly goal (${engagement.weeklyTarget}).`;
+      nudgeEl.className = 'target-nudge';
+    }
+  }
 
   const revItems = buildRevisionList(submissions, revisions);
   const dueCount = revItems.filter((r) => r.isDue).length;

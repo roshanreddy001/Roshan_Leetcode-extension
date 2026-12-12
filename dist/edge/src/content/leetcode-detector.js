@@ -14,6 +14,7 @@
   let pillDismissed = false;
   let pillVisible = true;
   let topicsCatalog = [];
+  let engagementSummary = null;
   let pendingSyncIds = new Set();
   const activePollers = new Map();
 
@@ -263,6 +264,7 @@
     if (response?.ok) {
       currentProblem = response.problem;
       topicsCatalog = response.topics || topicsCatalog;
+      engagementSummary = response.engagement || engagementSummary;
       pillVisible = response.showOverlay !== false;
       renderPill();
     }
@@ -485,6 +487,10 @@
       submission: merged,
     });
 
+    if (reply?.engagement) {
+      engagementSummary = reply.engagement;
+    }
+
     if (!reply) {
       pendingSyncIds.delete(dedupKey);
       lastSyncBanner = { state: 'error', message: 'Extension connection lost — refresh tab' };
@@ -582,6 +588,26 @@
           <select id="lcas-topic-select" class="lcas-select">${optionsHtml}</select>
         </div>
         <div class="lcas-status">${escapeHtml(lastSyncBanner.message)}</div>
+        ${
+          engagementSummary
+            ? `<div class="lcas-goal-row ${
+                engagementSummary.streakAtRisk
+                  ? 'is-risk'
+                  : engagementSummary.dailyComplete
+                    ? 'is-done'
+                    : ''
+              }">
+                <span>Today: <strong>${engagementSummary.todaySolved}/${engagementSummary.dailyTarget}</strong>${
+                  engagementSummary.dailyComplete ? ' ✓' : ''
+                } · Week: <strong>${engagementSummary.weekSolved}/${engagementSummary.weeklyTarget}</strong></span>
+                <span>${
+                  engagementSummary.streakAtRisk
+                    ? `Keep ${engagementSummary.currentStreak}d streak!`
+                    : `${engagementSummary.currentStreak}d streak`
+                }</span>
+              </div>`
+            : ''
+        }
       </div>
     `;
 

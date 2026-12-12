@@ -234,6 +234,30 @@
           <div class="panel">
             <div class="panel-head">
               <div>
+                <h2>Practice Targets &amp; Next Focus</h2>
+                <span class="panel-meta" id="overview-targets-meta">Daily, weekly &amp; quality goals to stay consistent</span>
+              </div>
+              <button class="btn btn-link" data-jump-tab="settings" type="button">Edit Targets →</button>
+            </div>
+            <div id="overview-targets-wrap" class="targets-panel-body"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Engagement Milestones</h2>
+                <span class="panel-meta">Unlock consistency, depth, and topic mastery badges</span>
+              </div>
+              <span class="badge" id="overview-milestones-badge">0 / 9 unlocked</span>
+            </div>
+            <div id="overview-milestones-grid" class="milestones-grid"></div>
+          </div>
+        </div>
+
+        <div class="panel-grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
                 <h2>DSA Contribution Calendar</h2>
                 <span class="panel-meta" id="calendar-active-days">0 active days</span>
               </div>
@@ -598,6 +622,23 @@
                   <option value="skip-if-language-exists">Skip if language already solved</option>
                 </select>
               </div>
+            </div>
+
+            <div class="panel-grid-2" style="margin-top:8px">
+              <div class="form-group">
+                <label for="set-daily-target">Daily Solve Target (problems/day)</label>
+                <input id="set-daily-target" type="number" min="1" max="50" class="input" />
+              </div>
+              <div class="form-group">
+                <label for="set-weekly-target">Weekly Solve Target (problems/week)</label>
+                <input id="set-weekly-target" type="number" min="1" max="200" class="input" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="set-weekly-mh-target">Weekly Medium / Hard Challenge (problems/week)</label>
+              <input id="set-weekly-mh-target" type="number" min="0" max="100" class="input" />
+              <small class="help-text">Encourages tackling Medium &amp; Hard problems each week instead of Easy-only streaks.</small>
             </div>
 
             <div class="form-group">

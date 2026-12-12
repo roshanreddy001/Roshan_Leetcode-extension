@@ -3,6 +3,7 @@ import {
   buildContributionCalendar,
   buildMonthlyCalendar,
   buildRevisionList,
+  computeEngagementProgress,
   computeOverviewStats,
   computePerformanceMetrics,
   computeSpecializedTracksMastery,
@@ -131,8 +132,18 @@ function renderAll() {
   const overview = computeOverviewStats(submissions);
   const mastery = computeTopicMastery(submissions);
   const calendar = buildContributionCalendar(submissions, 182);
+  const velocity = computeWeeklyVelocity(submissions, 8);
   const perf = computePerformanceMetrics(submissions);
   const revList = buildRevisionList(submissions, revisions);
+  const engagement = computeEngagementProgress({
+    submissions,
+    settings,
+    overview,
+    mastery,
+    calendar,
+    velocity,
+    revisions,
+  });
 
   // Sidebar & badges
   document.getElementById('sidebar-browser').textContent = `${detectBrowserFamily()} · MV3`;
@@ -164,10 +175,11 @@ function renderAll() {
   document.getElementById('kpi-streak').textContent = `${calendar.currentStreak}d`;
   document.getElementById('kpi-longest-streak').textContent = `Longest: ${calendar.longestStreak}d`;
 
-  renderOverviewActionStrip(overview, revList, retryQueue, calendar);
-  renderWeeklyVelocityChart(computeWeeklyVelocity(submissions, 8));
+  renderOverviewActionStrip(overview, revList, retryQueue, calendar, engagement);
+  renderWeeklyVelocityChart(velocity, engagement.weeklyTarget);
   renderDifficultyDonut(overview);
   renderReadinessGauge(mastery);
+  renderTargetsAndMilestones(engagement);
 
   // Contribution Calendar (Monthly Grid + 26-Week Heatmap with Month/Day/Year labels)
   document.getElementById('calendar-active-days').textContent = `${calendar.activeDays} active days`;
@@ -253,21 +265,34 @@ function renderAll() {
   renderSettingsSection(settings);
 }
 
-function renderOverviewActionStrip(overview, revList, retryQueue, calendar) {
+function renderOverviewActionStrip(overview, revList, retryQueue, calendar, engagement) {
   const strip = document.getElementById('overview-action-strip');
   if (!strip) return;
   const dueCount = revList.filter((r) => r.isDue).length;
   const todayCell = calendar.cells?.[calendar.cells.length - 1];
   const solvedToday = todayCell?.count || 0;
 
-  if (!dueCount && !retryQueue.length && !overview.totalSolved) {
+  if (!dueCount && !retryQueue.length && !overview.totalSolved && !engagement?.streakAtRisk) {
     strip.className = 'action-strip hidden';
     strip.innerHTML = '';
     return;
   }
 
   const parts = [];
-  parts.push(`<span><strong>Today:</strong> ${solvedToday} problem(s) synced</span>`);
+  if (engagement) {
+    parts.push(
+      `<span><strong>Today:</strong> ${solvedToday} / ${engagement.dailyTarget} target (${
+        engagement.dailyComplete ? 'hit!' : `${engagement.dailyRemaining} left`
+      })</span>`
+    );
+  } else {
+    parts.push(`<span><strong>Today:</strong> ${solvedToday} problem(s) synced</span>`);
+  }
+  if (engagement?.streakAtRisk) {
+    parts.push(
+      `<span class="badge warning">Protect ${engagement.currentStreak}d streak — solve 1 today</span>`
+    );
+  }
   if (dueCount > 0) {
     parts.push(`<span class="badge warning">${dueCount} due for spaced review</span>`);
   }
@@ -275,7 +300,9 @@ function renderOverviewActionStrip(overview, revList, retryQueue, calendar) {
     parts.push(`<span class="badge error">${retryQueue.length} queued upload(s) need attention</span>`);
   }
 
-  strip.className = `action-strip${retryQueue.length > 0 || dueCount > 0 ? ' has-warning' : ''}`;
+  strip.className = `action-strip${
+    retryQueue.length > 0 || dueCount > 0 || engagement?.streakAtRisk ? ' has-warning' : ''
+  }`;
   strip.innerHTML = `
     <div class="action-strip-items">${parts.join('')}</div>
     <div class="action-strip-btns">
@@ -298,26 +325,34 @@ function renderOverviewActionStrip(overview, revList, retryQueue, calendar) {
   document.getElementById('strip-mobile-sync-btn')?.addEventListener('click', () => switchTab('history'));
 }
 
-function renderWeeklyVelocityChart(velocity) {
+function renderWeeklyVelocityChart(velocity, weeklyTarget = 7) {
   const chartEl = document.getElementById('weekly-velocity-chart');
   const metaEl = document.getElementById('velocity-meta');
   const deltaEl = document.getElementById('velocity-delta-badge');
   if (!chartEl) return;
 
-  const maxCount = Math.max(1, ...velocity.weeks.map((w) => w.count));
+  const maxCount = Math.max(1, weeklyTarget, ...velocity.weeks.map((w) => w.count));
+  const targetBottomPct = Math.min(95, Math.max(8, Math.round((weeklyTarget / maxCount) * 100)));
   if (metaEl) {
-    metaEl.textContent = `${velocity.totalInWindow} solved in last 8 weeks`;
+    metaEl.textContent = `${velocity.totalInWindow} solved in last 8 weeks · Target: ${weeklyTarget}/wk`;
   }
   if (deltaEl) {
     const sign = velocity.delta > 0 ? '+' : '';
-    deltaEl.textContent = `${velocity.currentWeekCount} this week (${sign}${velocity.delta} vs prev)`;
+    deltaEl.textContent = `${velocity.currentWeekCount}/${weeklyTarget} this week (${sign}${velocity.delta} vs prev)`;
     deltaEl.className = `badge ${
-      velocity.delta > 0 ? 'success' : velocity.delta < 0 ? 'warning' : ''
+      velocity.currentWeekCount >= weeklyTarget
+        ? 'success'
+        : velocity.delta > 0
+          ? 'success'
+          : velocity.delta < 0
+            ? 'warning'
+            : ''
     }`;
   }
 
   chartEl.innerHTML = `
     <div class="velocity-bars">
+      <div class="velocity-target-line" style="bottom: calc(${targetBottomPct}% * 0.72 + 18px)"><span class="velocity-target-tag">Goal ${weeklyTarget}</span></div>
       ${velocity.weeks
         .map((w, idx) => {
           const hPct = w.count > 0 ? Math.max(12, Math.round((w.count / maxCount) * 100)) : 4;
@@ -334,6 +369,149 @@ function renderWeeklyVelocityChart(velocity) {
         .join('')}
     </div>
   `;
+}
+
+function renderTargetsAndMilestones(engagement) {
+  const targetsWrap = document.getElementById('overview-targets-wrap');
+  const targetsMeta = document.getElementById('overview-targets-meta');
+  const milestonesGrid = document.getElementById('overview-milestones-grid');
+  const milestonesBadge = document.getElementById('overview-milestones-badge');
+
+  if (targetsMeta) {
+    targetsMeta.textContent = engagement.streakAtRisk
+      ? `Protect your ${engagement.currentStreak}d streak today · Next badge: ${engagement.nextStreakMilestone}d`
+      : `Next streak badge: ${engagement.nextStreakMilestone}d (${engagement.daysToStreakMilestone}d left)`;
+  }
+
+  if (targetsWrap) {
+    const rec = engagement.recommendedTarget;
+    const renderGoalBar = (label, current, target, pct, done, sub) => `
+      <div class="target-goal-item">
+        <div class="target-goal-head">
+          <span>${escapeHtml(label)}</span>
+          <span><strong>${current} / ${target}</strong> ${
+            done ? '<span class="badge success">Hit</span>' : `<span class="badge">${pct}%</span>`
+          }</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+        <div class="target-goal-sub">${escapeHtml(sub)}</div>
+      </div>`;
+
+    targetsWrap.innerHTML = `
+      ${renderGoalBar(
+        'Daily Solve Target',
+        engagement.todaySolved,
+        engagement.dailyTarget,
+        engagement.dailyPercent,
+        engagement.dailyComplete,
+        engagement.dailyComplete
+          ? 'Today’s target complete — keep the momentum going!'
+          : `${engagement.dailyRemaining} more problem(s) to hit today’s goal`
+      )}
+      ${renderGoalBar(
+        'Weekly Solve Target',
+        engagement.weekSolved,
+        engagement.weeklyTarget,
+        engagement.weeklyPercent,
+        engagement.weeklyComplete,
+        engagement.weeklyComplete
+          ? 'Weekly volume target reached!'
+          : `${engagement.weeklyRemaining} more this week to hit ${engagement.weeklyTarget}`
+      )}
+      ${
+        engagement.weeklyMediumHardTarget > 0
+          ? renderGoalBar(
+              'Weekly Medium / Hard Challenge',
+              engagement.weekMediumHardSolved,
+              engagement.weeklyMediumHardTarget,
+              engagement.weeklyMediumHardPercent,
+              engagement.weeklyMediumHardComplete,
+              engagement.weeklyMediumHardComplete
+                ? 'Weekly Medium/Hard quality challenge complete!'
+                : `${engagement.weeklyMediumHardRemaining} more Medium or Hard problem(s) this week`
+            )
+          : ''
+      }
+      ${
+        engagement.allTargetsComplete
+          ? `<div class="target-stretch-banner">
+              <span><strong>All targets hit!</strong> Want a bigger challenge? Raise your daily/weekly goals or push into Hard &amp; Specialized Tracks.</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="stretch-raise-targets-btn">Raise Targets</button>
+            </div>`
+          : ''
+      }
+      ${
+        rec
+          ? `<button type="button" class="target-recommend-card" id="overview-next-focus-btn">
+              <div>
+                <div class="target-recommend-label">Suggested Next Target</div>
+                <div class="target-recommend-title">${escapeHtml(rec.title)}</div>
+                <div class="target-recommend-sub">${escapeHtml(rec.subtitle)}</div>
+              </div>
+              <span class="badge success">${
+                rec.type === 'revision'
+                  ? 'Review →'
+                  : rec.type === 'mastered'
+                    ? 'Tracks →'
+                    : 'Explore →'
+              }</span>
+            </button>`
+          : ''
+      }
+    `;
+
+    document.getElementById('stretch-raise-targets-btn')?.addEventListener('click', () => {
+      switchTab('settings');
+    });
+
+    document.getElementById('overview-next-focus-btn')?.addEventListener('click', () => {
+      if (!rec) return;
+      if (rec.type === 'revision') {
+        switchTab('revisions');
+      } else if (rec.type === 'mastered') {
+        if (engagement.dueRevisionsCount > 0) {
+          switchTab('revisions');
+        } else {
+          switchTab('topics');
+          document.getElementById('specialized-tracks-panel')?.scrollIntoView({ behavior: 'smooth' });
+        }
+      } else if (rec.topicId) {
+        document.getElementById('topic-search').value = rec.topicLabel || '';
+        switchTab('topics');
+        renderTopicsGrid(computeTopicMastery(cachedState.submissions).topics);
+      }
+    });
+  }
+
+  if (milestonesBadge) {
+    milestonesBadge.textContent = engagement.allMilestonesMaxed
+      ? `${engagement.rankTitle} · All ${engagement.totalTiersCount} Tiers Maxed`
+      : `${engagement.rankTitle} · ${engagement.unlockedTiersCount} / ${engagement.totalTiersCount} Tiers`;
+    milestonesBadge.className = `badge ${
+      engagement.allMilestonesMaxed ? 'gold' : engagement.unlockedTiersCount > 0 ? 'success' : ''
+    }`;
+  }
+
+  if (milestonesGrid) {
+    milestonesGrid.innerHTML = engagement.milestones
+      .map(
+        (m) => `
+      <div class="milestone-card ${m.maxed ? 'maxed' : m.unlocked ? 'unlocked' : ''}">
+        <div class="milestone-head">
+          <span class="milestone-title">${escapeHtml(m.title)}</span>
+          <span class="badge ${m.maxed ? 'gold' : m.unlocked ? 'success' : ''}">${escapeHtml(
+            m.tierLabel
+          )}</span>
+        </div>
+        <div class="milestone-desc">${escapeHtml(m.description)}</div>
+        <div class="milestone-foot">
+          <div class="progress-track"><div class="progress-fill" style="width:${m.progressPercent}%"></div></div>
+          <span>${m.maxed ? `${m.current}✓` : `${m.current}/${m.target}`}</span>
+        </div>
+      </div>`
+      )
+      .join('');
+  }
 }
 
 function renderDifficultyDonut(overview) {
@@ -1328,6 +1506,9 @@ function renderSettingsSection(settings) {
   document.getElementById('set-update-readme').checked = settings.updateRepoReadme !== false;
   document.getElementById('set-folder-style').value = settings.folderStyle || 'title';
   document.getElementById('set-versioning').value = settings.versioningPolicy || 'overwrite';
+  document.getElementById('set-daily-target').value = String(settings.dailyTarget ?? 1);
+  document.getElementById('set-weekly-target').value = String(settings.weeklyTarget ?? 7);
+  document.getElementById('set-weekly-mh-target').value = String(settings.weeklyMediumHardTarget ?? 3);
   document.getElementById('set-commit-template').value =
     settings.commitMessageTemplate || '[{difficulty}] {number}. {title} ({topic}) - {language}';
   const originSel = document.getElementById('import-origin-select');
@@ -1846,6 +2027,12 @@ function bindEvents() {
       updateRepoReadme: document.getElementById('set-update-readme').checked,
       folderStyle: document.getElementById('set-folder-style').value,
       versioningPolicy: document.getElementById('set-versioning').value,
+      dailyTarget: Math.max(1, Math.min(50, Number(document.getElementById('set-daily-target').value) || 1)),
+      weeklyTarget: Math.max(1, Math.min(200, Number(document.getElementById('set-weekly-target').value) || 7)),
+      weeklyMediumHardTarget: Math.max(
+        0,
+        Math.min(100, Number(document.getElementById('set-weekly-mh-target').value || 0))
+      ),
       commitMessageTemplate: document.getElementById('set-commit-template').value.trim(),
     });
     showToast('Settings saved');

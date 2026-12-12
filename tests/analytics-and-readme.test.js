@@ -4,6 +4,7 @@ import {
   buildContributionCalendar,
   buildMonthlyCalendar,
   buildRevisionList,
+  computeEngagementProgress,
   computeOverviewStats,
   computePerformanceMetrics,
   computeTopicMastery,
@@ -205,5 +206,133 @@ describe('Analytics, Diff Engine & README Generator', () => {
     assert.equal(velocity.previousWeekCount, 2);
     assert.equal(velocity.currentWeekCount, 0);
     assert.equal(velocity.delta, -2);
+    assert.ok(readme.includes('Current Streak'));
+    assert.ok(readme.includes('Weekly Target'));
+    assert.ok(readme.includes('Milestones Unlocked'));
+  });
+
+  it('computes daily/weekly targets, streak protection, recommended next focus, and milestones', () => {
+    const now = new Date(2026, 11, 10, 14, 0, 0);
+    const yesterday = new Date(2026, 11, 9, 18, 0, 0);
+    const twoDaysAgo = new Date(2026, 11, 8, 18, 0, 0);
+
+    const streakSubs = [
+      {
+        submissionId: 'a1',
+        slug: 'two-sum',
+        title: 'Two Sum',
+        difficulty: 'Easy',
+        primaryTopicId: 'arrays',
+        language: 'python3',
+        syncedAt: twoDaysAgo.toISOString(),
+        syncStatus: 'synced',
+      },
+      {
+        submissionId: 'a2',
+        slug: 'best-time-to-buy-and-sell-stock',
+        title: 'Best Time to Buy and Sell Stock',
+        difficulty: 'Medium',
+        primaryTopicId: 'arrays',
+        language: 'cpp',
+        syncedAt: yesterday.toISOString(),
+        syncStatus: 'synced',
+      },
+    ];
+
+    // Solved yesterday and 2 days ago, 0 today -> streakAtRisk should be true
+    const atRisk = computeEngagementProgress({
+      submissions: streakSubs,
+      settings: { dailyTarget: 1, weeklyTarget: 3, weeklyMediumHardTarget: 2 },
+      now,
+    });
+    assert.equal(atRisk.todaySolved, 0);
+    assert.equal(atRisk.dailyRemaining, 1);
+    assert.equal(atRisk.dailyComplete, false);
+    assert.equal(atRisk.weekSolved, 2);
+    assert.equal(atRisk.weeklyRemaining, 1);
+    assert.equal(atRisk.weekMediumHardSolved, 1);
+    assert.equal(atRisk.weeklyMediumHardRemaining, 1);
+    assert.equal(atRisk.currentStreak, 2);
+    assert.equal(atRisk.streakAtRisk, true);
+    assert.equal(atRisk.nextStreakMilestone, 3);
+    assert.equal(atRisk.daysToStreakMilestone, 1);
+    assert.ok(atRisk.recommendedTarget);
+    assert.equal(atRisk.recommendedTarget.type, 'topic');
+    assert.equal(atRisk.recommendedTarget.topicId, 'arrays');
+    assert.ok(atRisk.milestones.find((m) => m.id === 'first-solve').unlocked);
+
+    // Solve 1 Hard problem today -> hits daily, weekly, and weekly Medium/Hard targets + clears streakAtRisk
+    const hitTargets = computeEngagementProgress({
+      submissions: [
+        ...streakSubs,
+        {
+          submissionId: 'a3',
+          slug: 'trapping-rain-water',
+          title: 'Trapping Rain Water',
+          difficulty: 'Hard',
+          primaryTopicId: 'two-pointers',
+          language: 'java',
+          syncedAt: now.toISOString(),
+          syncStatus: 'synced',
+        },
+      ],
+      settings: { dailyTarget: 1, weeklyTarget: 3, weeklyMediumHardTarget: 2 },
+      now,
+    });
+    assert.equal(hitTargets.todaySolved, 1);
+    assert.equal(hitTargets.dailyComplete, true);
+    assert.equal(hitTargets.weeklyComplete, true);
+    assert.equal(hitTargets.weeklyMediumHardComplete, true);
+    assert.equal(hitTargets.allTargetsComplete, true);
+    assert.equal(hitTargets.streakAtRisk, false);
+    assert.equal(hitTargets.currentStreak, 3);
+    assert.equal(hitTargets.nextStreakMilestone, 7);
+    assert.ok(hitTargets.milestones.find((m) => m.id === 'weekly-goal').unlocked);
+    assert.ok(hitTargets.milestones.find((m) => m.id === 'polyglot').unlocked);
+
+    // Progressive tiering: 31 unique problems unlocks Tier I (1) & Tier II (25) and targets 50 next
+    const thirtyOneSubs = Array.from({ length: 31 }, (_, i) => ({
+      submissionId: `p-${i}`,
+      slug: `prob-${i}`,
+      title: `Prob ${i}`,
+      difficulty: i < 5 ? 'Hard' : 'Medium',
+      primaryTopicId: 'arrays',
+      language: i % 2 === 0 ? 'python3' : 'cpp',
+      syncedAt: now.toISOString(),
+      syncStatus: 'synced',
+    }));
+    const midProgress = computeEngagementProgress({
+      submissions: thirtyOneSubs,
+      settings: { dailyTarget: 1, weeklyTarget: 7, weeklyMediumHardTarget: 3 },
+      now,
+    });
+    const vol = midProgress.milestones.find((m) => m.id === 'first-solve');
+    assert.equal(vol.tierLevel, 2);
+    assert.equal(vol.tierLabel, 'Tier II');
+    assert.equal(vol.target, 50);
+    assert.equal(vol.maxed, false);
+    assert.ok(midProgress.unlockedTiersCount > 0);
+    assert.ok(midProgress.totalTiersCount > midProgress.milestones.length);
+
+    // Mastered fallback when all 29 DSA topics have reached Hero tier
+    const masteredTopics = Array.from({ length: 29 }, (_, i) => ({
+      id: `topic-${i}`,
+      label: `Topic ${i}`,
+      masteryLevel: 'Hero',
+      nextTier: null,
+    }));
+    const endgame = computeEngagementProgress({
+      submissions: thirtyOneSubs,
+      mastery: {
+        topics: masteredTopics,
+        coveredTopicsCount: 29,
+        tierCounts: { Hero: 29, Master: 0 },
+      },
+      settings: { dailyTarget: 1, weeklyTarget: 7, weeklyMediumHardTarget: 3 },
+      now,
+    });
+    assert.equal(endgame.recommendedTarget.type, 'mastered');
+    assert.equal(endgame.milestones.find((m) => m.id === 'heroic-depth').maxed, true);
+    assert.equal(endgame.milestones.find((m) => m.id === 'heroic-depth').tierLabel, 'Maxed');
   });
 });

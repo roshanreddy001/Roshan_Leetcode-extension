@@ -380,3 +380,88 @@ body {
   color: var(--muted);
   font-size: 12px;
 }
+
+.targets-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.targets-card .card-head {
+  margin-bottom: 0;
+}
+
+.streak-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+}
+
+.streak-pill.at-risk {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.38);
+  color: #fbbf24;
+}
+
+.streak-pill.done {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.36);
+  color: var(--easy);
+}
+
+.target-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.target-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.target-row-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.target-row-head strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.target-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.target-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-hover), var(--accent));
+  transition: width 0.25s ease;
+}
+
+.target-nudge {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.target-nudge.complete {
+  color: var(--easy);
+}
+
+.target-nudge.at-risk {
+  color: var(--medium);
+}

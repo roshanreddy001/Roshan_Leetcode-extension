@@ -1,4 +1,5 @@
 import { browserAPI } from '../shared/browser-api.js';
+import { computeEngagementProgress } from '../shared/analytics.js';
 import { ALL_TOPICS, RETRY_ALARM_NAME } from '../shared/constants.js';
 import { StorageManager } from '../shared/storage.js';
 import { GitHubClient } from '../github/github-client.js';
@@ -45,6 +46,25 @@ browserAPI.alarms.onAlarm?.addListener((alarm) => {
   }
 });
 
+async function getLightweightEngagement() {
+  const [submissions, settings, revisions] = await Promise.all([
+    storage.getSubmissions(),
+    storage.getSettings(),
+    storage.getRevisions(),
+  ]);
+  const eng = computeEngagementProgress({ submissions, settings, revisions });
+  return {
+    todaySolved: eng.todaySolved,
+    dailyTarget: eng.dailyTarget,
+    dailyComplete: eng.dailyComplete,
+    weekSolved: eng.weekSolved,
+    weeklyTarget: eng.weeklyTarget,
+    weeklyComplete: eng.weeklyComplete,
+    currentStreak: eng.currentStreak,
+    streakAtRisk: eng.streakAtRisk,
+  };
+}
+
 async function handleMessage(message) {
   const type = message?.type;
   switch (type) {
@@ -52,8 +72,11 @@ async function handleMessage(message) {
       return { ok: true };
 
     case 'PROBLEM_DETECTED': {
-      const result = await syncEngine.handleProblemDetected(message.problem);
-      return { ...result, topics: ALL_TOPICS };
+      const [result, engagement] = await Promise.all([
+        syncEngine.handleProblemDetected(message.problem),
+        getLightweightEngagement(),
+      ]);
+      return { ...result, topics: ALL_TOPICS, engagement };
     }
 
     case 'SET_TOPIC_OVERRIDE': {
@@ -84,9 +107,11 @@ async function handleMessage(message) {
     }
 
     case 'SYNC_ACCEPTED_SUBMISSION': {
-      return syncEngine.processAcceptedSubmission(message.submission, {
+      const result = await syncEngine.processAcceptedSubmission(message.submission, {
         forceUpload: Boolean(message.forceUpload),
       });
+      const engagement = await getLightweightEngagement();
+      return { ...result, engagement };
     }
 
     case 'RETRY_QUEUE_NOW': {

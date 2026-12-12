@@ -1,4 +1,6 @@
 import {
+  buildContributionCalendar,
+  computeEngagementProgress,
   computeOverviewStats,
   computeSpecializedTracksMastery,
   computeTopicMastery,
@@ -15,6 +17,14 @@ export function generateRepositoryReadme(submissions = [], settings = {}, repoIn
   const overview = computeOverviewStats(submissions);
   const mastery = computeTopicMastery(submissions);
   const specialized = computeSpecializedTracksMastery(submissions);
+  const calendar = buildContributionCalendar(submissions, 182);
+  const engagement = computeEngagementProgress({
+    submissions,
+    settings,
+    overview,
+    mastery,
+    calendar,
+  });
   const folderStyle = settings.folderStyle || 'title';
   const repoTitle = repoInfo.fullName || repoInfo.name || 'LeetCode DSA Solutions';
 
@@ -57,6 +67,9 @@ export function generateRepositoryReadme(submissions = [], settings = {}, repoIn
 | Hard | ${overview.hard} |
 | **Overall DSA Readiness** | **${mastery.overallReadinessPercent}%** |
 | **DSA Topic Coverage** | **${mastery.coveredTopicsCount} / ${mastery.totalTopicsCount}** (${mastery.coveragePercent}%) |
+| Current Streak | ${calendar.currentStreak}d (Longest: ${calendar.longestStreak}d) |
+| Weekly Target | ${engagement.weekSolved} / ${engagement.weeklyTarget} solved |
+| Milestones Unlocked | ${engagement.rankTitle} (${engagement.unlockedTiersCount} / ${engagement.totalTiersCount} tiers) |
 | Synced Submissions | ${overview.totalSubmissionsSynced} |
 
 ${totalDifficultyBar}
@@ -172,6 +185,10 @@ export function generateCloudStateJson({
     theme: settings.theme || 'dark',
     showLeetCodeOverlay: settings.showLeetCodeOverlay !== false,
     defaultBranch: settings.defaultBranch || 'main',
+    leetcodeOrigin: settings.leetcodeOrigin || 'https://leetcode.com',
+    dailyTarget: settings.dailyTarget ?? 1,
+    weeklyTarget: settings.weeklyTarget ?? 7,
+    weeklyMediumHardTarget: settings.weeklyMediumHardTarget ?? 3,
   };
 
   return JSON.stringify(

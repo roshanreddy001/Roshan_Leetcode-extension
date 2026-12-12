@@ -38,6 +38,30 @@
       </div>
     </section>
 
+    <section class="card targets-card" aria-label="Practice targets">
+      <div class="card-head">
+        <h2>Daily &amp; Weekly Targets</h2>
+        <span id="popup-streak-badge" class="streak-pill">0d streak</span>
+      </div>
+      <div class="target-rows">
+        <div class="target-row">
+          <div class="target-row-head">
+            <span>Today</span>
+            <strong id="popup-daily-text">0 / 1</strong>
+          </div>
+          <div class="target-track"><div class="target-fill" id="popup-daily-fill"></div></div>
+        </div>
+        <div class="target-row">
+          <div class="target-row-head">
+            <span>This Week</span>
+            <strong id="popup-weekly-text">0 / 7</strong>
+          </div>
+          <div class="target-track"><div class="target-fill" id="popup-weekly-fill"></div></div>
+        </div>
+      </div>
+      <div id="popup-target-nudge" class="target-nudge">Solve 1 problem today to build momentum.</div>
+    </section>
+
     <section id="retry-banner" class="retry-banner hidden">
       <span id="retry-text">0 pending uploads</span>
       <button id="retry-now-btn" class="btn-small" type="button">Retry</button>

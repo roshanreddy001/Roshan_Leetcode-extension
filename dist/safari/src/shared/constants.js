@@ -151,6 +151,9 @@ export const DEFAULT_SETTINGS = {
   showLeetCodeOverlay: true,
   defaultBranch: 'main',
   leetcodeOrigin: 'https://leetcode.com',
+  dailyTarget: 1,
+  weeklyTarget: 7,
+  weeklyMediumHardTarget: 3,
 };
 
 export const RETRY_ALARM_NAME = 'leetcode-autosync-retry';

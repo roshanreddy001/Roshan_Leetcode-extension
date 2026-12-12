@@ -170,3 +170,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+#lc-autosync-pill-root .lcas-goal-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+#lc-autosync-pill-root .lcas-goal-row.is-done {
+  color: #4ade80;
+}
+
+#lc-autosync-pill-root .lcas-goal-row.is-risk {
+  color: #fbbf24;
+}
