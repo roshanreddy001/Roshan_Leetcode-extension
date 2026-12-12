@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LeetCode AutoSync — Dashboard</title>
   <link rel="icon" type="image/png" href="../../assets/icons/icon-48.png" />
+  <link rel="stylesheet" href="../shared/themes.css" />
   <link rel="stylesheet" href="dashboard.css" />
 </head>
-<body class="theme-dark">
+<body class="theme-dark" data-palette="emerald">
   <div class="app-layout">
     <aside class="sidebar">
       <div class="sidebar-brand">
@@ -149,7 +150,8 @@
             <span>Sync from GitHub</span>
           </button>
           <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
-          <button id="theme-toggle-btn" class="btn btn-secondary" type="button">Toggle Theme</button>
+          <div id="topbar-palette-dots" class="topbar-palette-dots" role="group" aria-label="Color palette"></div>
+          <button id="theme-toggle-btn" class="btn btn-secondary" type="button">Light Mode</button>
         </div>
       </header>
 
@@ -584,6 +586,20 @@
             </div>
           </div>
           <div class="settings-grid">
+            <div class="theme-appearance-box">
+              <div class="theme-appearance-head">
+                <div>
+                  <strong>Appearance &amp; Color Palettes (5 Dual-Mode Themes)</strong>
+                  <div class="panel-meta">Each palette adapts cleanly between Dark Mode and Light Mode across Dashboard, Popup, and LeetCode Pill</div>
+                </div>
+                <div class="mode-switch-group" role="group" aria-label="Theme mode">
+                  <button type="button" class="mode-switch-btn" id="mode-dark-btn">Dark Mode</button>
+                  <button type="button" class="mode-switch-btn" id="mode-light-btn">Light Mode</button>
+                </div>
+              </div>
+              <div id="settings-palette-grid" class="palette-grid"></div>
+            </div>
+
             <label class="checkbox-row">
               <input type="checkbox" id="set-autosync" />
               <span>Automatically upload accepted LeetCode submissions</span>

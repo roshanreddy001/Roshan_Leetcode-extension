@@ -5,16 +5,81 @@
   z-index: 2147483000;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: #e2e8f0;
+  --lcas-bg: rgba(11, 17, 32, 0.94);
+  --lcas-surface: #19243b;
+  --lcas-border: rgba(148, 163, 184, 0.24);
+  --lcas-text: #f8fafc;
+  --lcas-muted: #94a3b8;
+  --lcas-accent: #22c55e;
+  --lcas-info: #38bdf8;
+}
+
+#lc-autosync-pill-root[data-palette="indigo"] {
+  --lcas-bg: rgba(13, 16, 38, 0.94);
+  --lcas-surface: #1c224a;
+  --lcas-accent: #818cf8;
+  --lcas-info: #22d3ee;
+}
+
+#lc-autosync-pill-root[data-palette="ocean"] {
+  --lcas-bg: rgba(9, 25, 34, 0.94);
+  --lcas-surface: #153140;
+  --lcas-accent: #2dd4bf;
+  --lcas-info: #38bdf8;
+}
+
+#lc-autosync-pill-root[data-palette="sunset"] {
+  --lcas-bg: rgba(27, 18, 13, 0.94);
+  --lcas-surface: #312117;
+  --lcas-accent: #f59e0b;
+  --lcas-info: #fb7185;
+}
+
+#lc-autosync-pill-root[data-palette="rose"] {
+  --lcas-bg: rgba(29, 14, 30, 0.94);
+  --lcas-surface: #351b38;
+  --lcas-accent: #f472b6;
+  --lcas-info: #a78bfa;
+}
+
+#lc-autosync-pill-root.lcas-theme-light {
+  color: #0f172a;
+  --lcas-bg: rgba(255, 255, 255, 0.96);
+  --lcas-surface: #f1f5f9;
+  --lcas-border: rgba(15, 23, 42, 0.14);
+  --lcas-text: #0f172a;
+  --lcas-muted: #64748b;
+  --lcas-accent: #16a34a;
+}
+
+#lc-autosync-pill-root.lcas-theme-light[data-palette="indigo"] {
+  --lcas-surface: #f4f5ff;
+  --lcas-accent: #4f46e5;
+}
+
+#lc-autosync-pill-root.lcas-theme-light[data-palette="ocean"] {
+  --lcas-surface: #f1fbfb;
+  --lcas-accent: #0d9488;
+}
+
+#lc-autosync-pill-root.lcas-theme-light[data-palette="sunset"] {
+  --lcas-surface: #fef8f2;
+  --lcas-accent: #d97706;
+}
+
+#lc-autosync-pill-root.lcas-theme-light[data-palette="rose"] {
+  --lcas-surface: #fef5fa;
+  --lcas-accent: #db2777;
 }
 
 #lc-autosync-pill-root .lcas-card {
   width: 278px;
-  background: rgba(11, 17, 32, 0.92);
+  background: var(--lcas-bg);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid var(--lcas-border);
   border-radius: 13px;
   padding: 11px 13px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   font-size: 12px;
   line-height: 1.4;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -51,8 +116,8 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #38bdf8;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+  background: var(--lcas-accent);
+  box-shadow: 0 0 8px var(--lcas-accent);
 }
 
 #lc-autosync-pill-root .lcas-state-success .lcas-dot {
@@ -126,7 +191,7 @@
 
 #lc-autosync-pill-root .lcas-problem {
   font-weight: 600;
-  color: #f8fafc;
+  color: var(--lcas-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -141,7 +206,7 @@
 }
 
 #lc-autosync-pill-root .lcas-label {
-  color: #94a3b8;
+  color: var(--lcas-muted);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -149,9 +214,9 @@
 #lc-autosync-pill-root .lcas-select {
   flex: 1;
   min-width: 0;
-  background: #19243b;
-  color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: var(--lcas-surface);
+  color: var(--lcas-text);
+  border: 1px solid var(--lcas-border);
   border-radius: 7px;
   padding: 4px 7px;
   font-size: 11px;
@@ -160,11 +225,11 @@
 
 #lc-autosync-pill-root .lcas-select:focus {
   outline: none;
-  border-color: #22c55e;
+  border-color: var(--lcas-accent);
 }
 
 #lc-autosync-pill-root .lcas-status {
-  color: #cbd5e1;
+  color: var(--lcas-muted);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;

@@ -15,6 +15,7 @@
   let pillVisible = true;
   let topicsCatalog = [];
   let engagementSummary = null;
+  let pillTheme = { mode: 'dark', palette: 'emerald' };
   let pendingSyncIds = new Set();
   const activePollers = new Map();
 
@@ -265,6 +266,12 @@
       currentProblem = response.problem;
       topicsCatalog = response.topics || topicsCatalog;
       engagementSummary = response.engagement || engagementSummary;
+      if (response.theme || response.themePalette) {
+        pillTheme = {
+          mode: response.theme === 'light' ? 'light' : 'dark',
+          palette: response.themePalette || 'emerald',
+        };
+      }
       pillVisible = response.showOverlay !== false;
       renderPill();
     }
@@ -540,6 +547,8 @@
       root.id = 'lc-autosync-pill-root';
       document.body.appendChild(root);
     }
+    root.className = pillTheme.mode === 'light' ? 'lcas-theme-light' : '';
+    root.dataset.palette = pillTheme.palette || 'emerald';
 
     const diffClass = (currentProblem.difficulty || 'Medium').toLowerCase();
     const primary = currentProblem.classification?.primaryTopic;
@@ -661,6 +670,19 @@
       startSubmissionPoller(payload);
     } else if (type === 'SUBMISSION_RESULT') {
       handleSubmissionResult(payload);
+    }
+  });
+
+  api?.storage?.onChanged?.addListener((changes, areaName) => {
+    if (areaName !== 'local') return;
+    const settingsChange = changes?.lc_autosync_settings?.newValue;
+    if (settingsChange) {
+      pillTheme = {
+        mode: settingsChange.theme === 'light' ? 'light' : 'dark',
+        palette: settingsChange.themePalette || 'emerald',
+      };
+      pillVisible = settingsChange.showLeetCodeOverlay !== false;
+      renderPill();
     }
   });
 

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildAllTargets } from '../scripts/build.mjs';
+import { THEME_PALETTES } from '../src/shared/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -61,11 +62,25 @@ describe('Cross-Browser Build & Manifest Validation', () => {
         assert.equal(manifest.background.service_worker, 'src/background/service-worker.js');
         assert.equal(manifest.background.scripts, undefined);
       }
+      // Ensure root source tree still matches built files cleanly
+      assert.ok(fs.existsSync(path.join(ROOT, 'src/content/page-bridge.js')));
       assert.deepEqual(manifest.web_accessible_resources?.[0]?.resources, ['src/content/page-bridge.js']);
+      assert.ok(fs.existsSync(path.join(t.dir, 'src/shared/themes.css')));
     }
+  });
 
-    // Ensure root source tree still matches built files cleanly
-    assert.ok(fs.existsSync(path.join(ROOT, 'src/content/page-bridge.js')));
+  it('defines all 5 curated color palettes with distinct dark and light mode tokens', () => {
+    assert.equal(THEME_PALETTES.length, 5);
+    const themesCss = fs.readFileSync(path.join(ROOT, 'src/shared/themes.css'), 'utf8');
+    for (const p of THEME_PALETTES) {
+      assert.ok(themesCss.includes(`body[data-palette="${p.id}"]`), `Missing dark rule for ${p.id}`);
+      assert.ok(
+        themesCss.includes(`body.theme-light[data-palette="${p.id}"]`),
+        `Missing light rule for ${p.id}`
+      );
+      assert.notEqual(p.dark.bg, p.light.bg);
+      assert.notEqual(p.dark.accent, p.light.accent);
+    }
   });
 
   it('intercepts submit and check responses in page-bridge.js without disturbing fetch', async () => {

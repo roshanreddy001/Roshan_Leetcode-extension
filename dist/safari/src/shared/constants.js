@@ -148,6 +148,7 @@ export const DEFAULT_SETTINGS = {
   commitMessageTemplate: '[{difficulty}] {number}. {title} ({topic}) - {language}',
   preferredLanguages: [],
   theme: 'dark',
+  themePalette: 'emerald',
   showLeetCodeOverlay: true,
   defaultBranch: 'main',
   leetcodeOrigin: 'https://leetcode.com',
@@ -155,6 +156,44 @@ export const DEFAULT_SETTINGS = {
   weeklyTarget: 7,
   weeklyMediumHardTarget: 3,
 };
+
+export const THEME_PALETTES = [
+  {
+    id: 'emerald',
+    name: 'Emerald Slate',
+    tagline: 'Crisp forest green & sky cyan',
+    dark: { bg: '#070b14', surface: '#11192b', accent: '#22c55e', secondary: '#38bdf8' },
+    light: { bg: '#eef5f1', surface: '#ffffff', accent: '#16a34a', secondary: '#0284c7' },
+  },
+  {
+    id: 'indigo',
+    name: 'Midnight Indigo',
+    tagline: 'Electric indigo & cyan highlights',
+    dark: { bg: '#08091a', surface: '#131735', accent: '#818cf8', secondary: '#22d3ee' },
+    light: { bg: '#eef0fb', surface: '#ffffff', accent: '#4f46e5', secondary: '#0891b2' },
+  },
+  {
+    id: 'ocean',
+    name: 'Oceanic Teal',
+    tagline: 'Deep abyssal teal & aqua glow',
+    dark: { bg: '#051118', surface: '#0e222e', accent: '#2dd4bf', secondary: '#38bdf8' },
+    light: { bg: '#ebf7f7', surface: '#ffffff', accent: '#0d9488', secondary: '#0284c7' },
+  },
+  {
+    id: 'sunset',
+    name: 'Sunset Amber',
+    tagline: 'Warm espresso & golden coral',
+    dark: { bg: '#130c08', surface: '#241811', accent: '#f59e0b', secondary: '#fb7185' },
+    light: { bg: '#fdf5ed', surface: '#ffffff', accent: '#d97706', secondary: '#e11d48' },
+  },
+  {
+    id: 'rose',
+    name: 'Rose Quartz',
+    tagline: 'Velvet plum & luminous rose',
+    dark: { bg: '#140914', surface: '#271329', accent: '#f472b6', secondary: '#a78bfa' },
+    light: { bg: '#fcf0f6', surface: '#ffffff', accent: '#db2777', secondary: '#7c3aed' },
+  },
+];
 
 export const RETRY_ALARM_NAME = 'leetcode-autosync-retry';
 export const MAX_SYNC_LOGS = 2000;

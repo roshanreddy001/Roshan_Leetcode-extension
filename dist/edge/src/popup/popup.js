@@ -4,10 +4,41 @@ import {
   computeEngagementProgress,
   computeOverviewStats,
 } from '../shared/analytics.js';
-import { DSA_TOPICS, SPECIALIZED_TRACKS } from '../shared/constants.js';
+import { DSA_TOPICS, SPECIALIZED_TRACKS, THEME_PALETTES } from '../shared/constants.js';
 import { StorageManager } from '../shared/storage.js';
 
 const storage = new StorageManager();
+const VALID_PALETTES = new Set(THEME_PALETTES.map((p) => p.id));
+
+function applyPopupTheme(settings = {}) {
+  const mode = settings.theme === 'light' ? 'light' : 'dark';
+  const palette = VALID_PALETTES.has(settings.themePalette) ? settings.themePalette : 'emerald';
+  document.body.className = mode === 'light' ? 'theme-light' : 'theme-dark';
+  document.body.dataset.palette = palette;
+
+  const modeBtn = document.getElementById('popup-mode-btn');
+  if (modeBtn) {
+    modeBtn.textContent = mode === 'light' ? 'Dark Mode' : 'Light Mode';
+  }
+  const dotsEl = document.getElementById('popup-palette-dots');
+  if (dotsEl) {
+    dotsEl.innerHTML = THEME_PALETTES.map((p) => {
+      const shade = p[mode];
+      return `<button type="button" class="popup-palette-dot ${
+        p.id === palette ? 'active' : ''
+      }" data-palette-id="${p.id}" title="${escapeHtml(p.name)}" aria-label="${escapeHtml(
+        p.name
+      )}" style="background: linear-gradient(135deg, ${shade.accent}, ${shade.secondary})"></button>`;
+    }).join('');
+    dotsEl.querySelectorAll('.popup-palette-dot').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextPalette = btn.dataset.paletteId;
+        const updated = await storage.updateSettings({ themePalette: nextPalette });
+        applyPopupTheme(updated);
+      });
+    });
+  }
+}
 
 async function initPopup() {
   document.getElementById('browser-badge').textContent = detectBrowserFamily();
@@ -28,6 +59,14 @@ async function initPopup() {
       storage.getSyncLogs(),
       storage.getRevisions(),
     ]);
+
+  applyPopupTheme(settings);
+  document.getElementById('popup-mode-btn')?.addEventListener('click', async () => {
+    const cur = await storage.getSettings();
+    const next = cur.theme === 'light' ? 'dark' : 'light';
+    const updated = await storage.updateSettings({ theme: next });
+    applyPopupTheme(updated);
+  });
 
   // Repo status
   const repoPill = document.getElementById('repo-pill');

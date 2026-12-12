@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LeetCode AutoSync</title>
+  <link rel="stylesheet" href="../shared/themes.css" />
   <link rel="stylesheet" href="popup.css" />
 </head>
-<body>
+<body class="theme-dark" data-palette="emerald">
   <div class="popup-shell">
     <header class="popup-header">
       <div class="brand">
@@ -95,6 +96,11 @@
         <li class="empty-note">No sync events recorded yet.</li>
       </ul>
     </section>
+
+    <div class="popup-theme-bar" aria-label="Theme and color palette">
+      <div id="popup-palette-dots" class="popup-palette-dots"></div>
+      <button id="popup-mode-btn" class="popup-mode-btn" type="button">Light Mode</button>
+    </div>
   </div>
   <script type="module" src="popup.js"></script>
 </body>

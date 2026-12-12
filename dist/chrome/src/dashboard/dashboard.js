@@ -11,7 +11,13 @@ import {
   computeWeeklyVelocity,
   groupProblemsByDate,
 } from '../shared/analytics.js';
-import { ALL_TOPICS, DSA_TOPICS, SPECIALIZED_TRACKS, STORAGE_KEYS } from '../shared/constants.js';
+import {
+  ALL_TOPICS,
+  DSA_TOPICS,
+  SPECIALIZED_TRACKS,
+  STORAGE_KEYS,
+  THEME_PALETTES,
+} from '../shared/constants.js';
 import { computeLineDiff } from '../shared/diff-engine.js';
 import { buildGitHubFileUrl, getLanguageMeta } from '../shared/file-formatter.js';
 import { StorageManager } from '../shared/storage.js';
@@ -88,6 +94,93 @@ function deduplicateStoredSubmissions(submissions = []) {
   return Array.from(map.values());
 }
 
+const VALID_PALETTE_IDS = new Set(THEME_PALETTES.map((p) => p.id));
+
+function applyThemeToDom(settings = {}) {
+  const mode = settings.theme === 'light' ? 'light' : 'dark';
+  const palette = VALID_PALETTE_IDS.has(settings.themePalette) ? settings.themePalette : 'emerald';
+  document.body.className = mode === 'light' ? 'theme-light' : 'theme-dark';
+  document.body.dataset.palette = palette;
+
+  const toggleBtn = document.getElementById('theme-toggle-btn');
+  if (toggleBtn) {
+    toggleBtn.textContent = mode === 'light' ? 'Dark Mode' : 'Light Mode';
+  }
+  const darkBtn = document.getElementById('mode-dark-btn');
+  const lightBtn = document.getElementById('mode-light-btn');
+  darkBtn?.classList.toggle('active', mode === 'dark');
+  lightBtn?.classList.toggle('active', mode === 'light');
+  return { mode, palette };
+}
+
+function renderPaletteControls(settings = {}) {
+  const { mode, palette } = applyThemeToDom(settings);
+
+  const dotsEl = document.getElementById('topbar-palette-dots');
+  if (dotsEl) {
+    dotsEl.innerHTML = THEME_PALETTES.map((p) => {
+      const shade = p[mode];
+      return `<button type="button" class="palette-dot ${p.id === palette ? 'active' : ''}" data-palette-id="${
+        p.id
+      }" title="${escapeHtml(p.name)} (${mode})" aria-label="${escapeHtml(
+        p.name
+      )}" style="background: linear-gradient(135deg, ${shade.accent}, ${shade.secondary})"></button>`;
+    }).join('');
+    dotsEl.querySelectorAll('.palette-dot').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextPalette = btn.dataset.paletteId;
+        await storage.updateSettings({ themePalette: nextPalette });
+        cachedState.settings = { ...cachedState.settings, themePalette: nextPalette };
+        renderPaletteControls(cachedState.settings);
+        showToast(`Theme palette → ${THEME_PALETTES.find((p) => p.id === nextPalette)?.name || nextPalette}`);
+      });
+    });
+  }
+
+  const gridEl = document.getElementById('settings-palette-grid');
+  if (gridEl) {
+    gridEl.innerHTML = THEME_PALETTES.map((p) => {
+      const isSelected = p.id === palette;
+      return `
+        <button type="button" class="palette-card ${isSelected ? 'active' : ''}" data-palette-id="${p.id}">
+          <div class="palette-card-title">
+            <span>${escapeHtml(p.name)}</span>
+            ${isSelected ? '<span class="badge success">Active</span>' : ''}
+          </div>
+          <div class="palette-card-sub">${escapeHtml(p.tagline)}</div>
+          <div class="palette-preview-pair">
+            <div class="palette-mini-mode" style="background:${p.dark.bg}; color:#f8fafc">
+              <span class="palette-mini-label">Dark</span>
+              <span class="palette-mini-swatches">
+                <span class="palette-swatch-chip" style="background:${p.dark.surface}"></span>
+                <span class="palette-swatch-chip" style="background:${p.dark.accent}"></span>
+                <span class="palette-swatch-chip" style="background:${p.dark.secondary}"></span>
+              </span>
+            </div>
+            <div class="palette-mini-mode" style="background:${p.light.bg}; color:#0f172a">
+              <span class="palette-mini-label">Light</span>
+              <span class="palette-mini-swatches">
+                <span class="palette-swatch-chip" style="background:${p.light.surface}"></span>
+                <span class="palette-swatch-chip" style="background:${p.light.accent}"></span>
+                <span class="palette-swatch-chip" style="background:${p.light.secondary}"></span>
+              </span>
+            </div>
+          </div>
+        </button>`;
+    }).join('');
+
+    gridEl.querySelectorAll('.palette-card').forEach((card) => {
+      card.addEventListener('click', async () => {
+        const nextPalette = card.dataset.paletteId;
+        await storage.updateSettings({ themePalette: nextPalette });
+        cachedState.settings = { ...cachedState.settings, themePalette: nextPalette };
+        renderPaletteControls(cachedState.settings);
+        showToast(`Palette applied: ${THEME_PALETTES.find((p) => p.id === nextPalette)?.name || nextPalette}`);
+      });
+    });
+  }
+}
+
 async function loadState() {
   const [settings, auth, rawSubmissions, retryQueue, syncLogs, revisions] = await Promise.all([
     storage.getSettings(),
@@ -102,7 +195,7 @@ async function loadState() {
     await storage.setValue(STORAGE_KEYS.SUBMISSIONS, submissions);
   }
   cachedState = { settings, auth, submissions, retryQueue, syncLogs, revisions };
-  document.body.className = settings.theme === 'light' ? 'theme-light' : 'theme-dark';
+  renderPaletteControls(settings);
   renderAll();
 }
 
@@ -1581,7 +1674,18 @@ function bindEvents() {
   document.getElementById('theme-toggle-btn').addEventListener('click', async () => {
     const next = cachedState.settings.theme === 'light' ? 'dark' : 'light';
     await storage.updateSettings({ theme: next });
-    await loadState();
+    cachedState.settings = { ...cachedState.settings, theme: next };
+    renderPaletteControls(cachedState.settings);
+  });
+  document.getElementById('mode-dark-btn')?.addEventListener('click', async () => {
+    await storage.updateSettings({ theme: 'dark' });
+    cachedState.settings = { ...cachedState.settings, theme: 'dark' };
+    renderPaletteControls(cachedState.settings);
+  });
+  document.getElementById('mode-light-btn')?.addEventListener('click', async () => {
+    await storage.updateSettings({ theme: 'light' });
+    cachedState.settings = { ...cachedState.settings, theme: 'light' };
+    renderPaletteControls(cachedState.settings);
   });
 
   document.getElementById('topic-search').addEventListener('input', () => {
@@ -2092,6 +2196,17 @@ function renderCommandPaletteResults(query = '') {
       sub: 'Switch dashboard appearance',
       run: () => document.getElementById('theme-toggle-btn')?.click(),
     },
+    ...THEME_PALETTES.map((p) => ({
+      group: 'Color Palettes',
+      label: `Palette: ${p.name}`,
+      sub: p.tagline,
+      run: async () => {
+        await storage.updateSettings({ themePalette: p.id });
+        cachedState.settings = { ...cachedState.settings, themePalette: p.id };
+        renderPaletteControls(cachedState.settings);
+        showToast(`Palette applied: ${p.name}`);
+      },
+    })),
     {
       group: 'Actions',
       label: 'Sync from GitHub',

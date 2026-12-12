@@ -72,11 +72,18 @@ async function handleMessage(message) {
       return { ok: true };
 
     case 'PROBLEM_DETECTED': {
-      const [result, engagement] = await Promise.all([
+      const [result, engagement, settings] = await Promise.all([
         syncEngine.handleProblemDetected(message.problem),
         getLightweightEngagement(),
+        storage.getSettings(),
       ]);
-      return { ...result, topics: ALL_TOPICS, engagement };
+      return {
+        ...result,
+        topics: ALL_TOPICS,
+        engagement,
+        theme: settings.theme || 'dark',
+        themePalette: settings.themePalette || 'emerald',
+      };
     }
 
     case 'SET_TOPIC_OVERRIDE': {

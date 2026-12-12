@@ -183,6 +183,7 @@ export function generateCloudStateJson({
     updateRepoReadme: settings.updateRepoReadme !== false,
     commitMessageTemplate: settings.commitMessageTemplate,
     theme: settings.theme || 'dark',
+    themePalette: settings.themePalette || 'emerald',
     showLeetCodeOverlay: settings.showLeetCodeOverlay !== false,
     defaultBranch: settings.defaultBranch || 'main',
     leetcodeOrigin: settings.leetcodeOrigin || 'https://leetcode.com',
