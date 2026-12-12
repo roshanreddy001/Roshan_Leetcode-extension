@@ -1227,8 +1227,14 @@ function renderGitHubSection(auth) {
   const badge = document.getElementById('gh-badge');
   const userBox = document.getElementById('gh-user-box');
   const branchInput = document.getElementById('gh-branch-input');
+  const tokenInput = document.getElementById('gh-token-input');
   const repoSel = document.getElementById('gh-repo-select');
 
+  if (tokenInput) {
+    tokenInput.placeholder = auth?.token
+      ? 'Saved token on file — paste new token to replace'
+      : 'github_pat_...';
+  }
   if (auth?.branch) branchInput.value = auth.branch;
   if (auth?.repoOwner && auth?.repoName && repoSel.options.length === 0) {
     const opt = document.createElement('option');
@@ -1262,16 +1268,23 @@ function renderErrorsAndLogs(retryQueue, syncLogs) {
     qEl.innerHTML = '<div class="panel-meta">No failed uploads in the retry queue.</div>';
   } else {
     qEl.innerHTML = retryQueue
-      .map(
-        (item) => `
+      .map((item) => {
+        const exhausted = Boolean(item.maxRetriesReached || item.attempts >= 5);
+        const retryMeta = exhausted
+          ? '<span class="badge warning">Max auto-retries reached — click Retry All Now</span>'
+          : item.nextRetryAt
+            ? `<span class="panel-meta">Next auto-retry: ${escapeHtml(new Date(item.nextRetryAt).toLocaleString())}</span>`
+            : '';
+        return `
       <div class="perf-item">
         <div>
           <strong>${escapeHtml(item.submission?.title || item.key)}</strong>
           <div class="panel-meta">${escapeHtml(item.lastError)} (Attempts: ${item.attempts})</div>
+          ${retryMeta}
         </div>
         <button class="btn btn-danger btn-xs discard-retry-btn" data-key="${escapeHtml(item.key)}">Discard</button>
-      </div>`
-      )
+      </div>`;
+      })
       .join('');
     qEl.querySelectorAll('.discard-retry-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1317,6 +1330,10 @@ function renderSettingsSection(settings) {
   document.getElementById('set-versioning').value = settings.versioningPolicy || 'overwrite';
   document.getElementById('set-commit-template').value =
     settings.commitMessageTemplate || '[{difficulty}] {number}. {title} ({topic}) - {language}';
+  const originSel = document.getElementById('import-origin-select');
+  if (originSel && settings.leetcodeOrigin) {
+    originSel.value = settings.leetcodeOrigin;
+  }
 }
 
 function bindEvents() {
@@ -1483,37 +1500,50 @@ function bindEvents() {
   });
 
   // GitHub verification
-  document.getElementById('verify-token-btn').addEventListener('click', async () => {
+  document.getElementById('verify-token-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
     const token = document.getElementById('gh-token-input').value.trim();
     if (!token) {
       showToast('Enter a GitHub Personal Access Token first.', true);
       return;
     }
-    const res = await browserAPI.runtime.sendMessage({ type: 'VERIFY_GITHUB_TOKEN', token });
-    if (!res?.ok) {
-      showToast(res?.message || 'Token verification failed', true);
-      return;
+    btn.disabled = true;
+    btn.textContent = 'Verifying...';
+    try {
+      const res = await browserAPI.runtime.sendMessage({ type: 'VERIFY_GITHUB_TOKEN', token });
+      if (!res?.ok) {
+        showToast(res?.message || 'Token verification failed', true);
+        return;
+      }
+      await storage.setGitHubAuth({
+        token,
+        username: res.user.username,
+        name: res.user.name || res.user.username,
+        email: res.user.email || '',
+        avatarUrl: res.user.avatarUrl,
+        connected: true,
+        lastVerifiedAt: new Date().toISOString(),
+      });
+      const repoSel = document.getElementById('gh-repo-select');
+      const repos = res.repos || [];
+      repoSel.innerHTML = repos
+        .map(
+          (r) =>
+            `<option value="${escapeHtml(r.fullName)}" data-branch="${escapeHtml(r.defaultBranch)}">${escapeHtml(
+              r.fullName
+            )} (${r.private ? 'private' : 'public'})</option>`
+        )
+        .join('');
+      showToast(
+        repos.length > 0
+          ? `Verified @${res.user.username} (${repos.length} repo(s) loaded)`
+          : `Verified @${res.user.username} — no repos listed, enter owner/repo manually or create one`
+      );
+      await loadState();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Verify & Load Repos';
     }
-    await storage.setGitHubAuth({
-      token,
-      username: res.user.username,
-      name: res.user.name || res.user.username,
-      email: res.user.email || '',
-      avatarUrl: res.user.avatarUrl,
-      connected: true,
-      lastVerifiedAt: new Date().toISOString(),
-    });
-    const repoSel = document.getElementById('gh-repo-select');
-    repoSel.innerHTML = (res.repos || [])
-      .map(
-        (r) =>
-          `<option value="${escapeHtml(r.fullName)}" data-branch="${escapeHtml(r.defaultBranch)}">${escapeHtml(
-            r.fullName
-          )} (${r.private ? 'private' : 'public'})</option>`
-      )
-      .join('');
-    showToast(`Verified GitHub account @${res.user.username}`);
-    await loadState();
   });
 
   document.getElementById('gh-repo-select').addEventListener('change', (e) => {
@@ -1565,6 +1595,10 @@ function bindEvents() {
   const endDateInput = document.getElementById('import-end-date');
   if (startDateInput && !startDateInput.value) startDateInput.value = selectedDateKey;
   if (endDateInput && !endDateInput.value) endDateInput.value = selectedDateKey;
+
+  document.getElementById('import-origin-select')?.addEventListener('change', async (e) => {
+    await storage.updateSettings({ leetcodeOrigin: e.target.value });
+  });
 
   document.getElementById('scan-missed-btn')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -1641,7 +1675,10 @@ function bindEvents() {
         return;
       }
       showToast(
-        `Imported ${res.syncedCount} missed submission(s), skipped ${res.skippedCount}, failed ${res.failedCount}`
+        `Imported ${res.syncedCount} missed submission(s), skipped ${res.skippedCount}, failed ${res.failedCount}${
+          res.metadataWarningCount > 0 ? ` (${res.metadataWarningCount} used fallback topic)` : ''
+        }`,
+        res.failedCount > 0 || res.metadataWarningCount > 0
       );
       document.getElementById('missed-preview-list').innerHTML = (res.results || [])
         .map(
@@ -1716,14 +1753,17 @@ function bindEvents() {
   });
 
   document.getElementById('save-repo-btn').addEventListener('click', async () => {
-    const fullName = document.getElementById('gh-repo-select').value;
+    const manualInput = document.getElementById('gh-manual-repo-input');
+    const manualValue = manualInput?.value.trim() || '';
+    const fullName = manualValue || document.getElementById('gh-repo-select').value;
     const branch = document.getElementById('gh-branch-input').value.trim() || 'main';
-    if (!fullName || !fullName.includes('/')) {
-      showToast('Select a repository first.', true);
+    if (!fullName || !/^[^/\s]+\/[^/\s]+$/.test(fullName)) {
+      showToast('Select a repository or enter a valid owner/repo name.', true);
       return;
     }
     const [repoOwner, repoName] = fullName.split('/');
     await storage.setGitHubAuth({ repoOwner, repoName, branch, connected: true });
+    if (manualInput) manualInput.value = '';
     showToast(`Repository set to ${fullName} (${branch}) — checking GitHub backup...`);
     await handleRestoreFromGitHub(null);
   });

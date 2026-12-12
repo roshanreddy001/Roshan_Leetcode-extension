@@ -62,6 +62,17 @@ async function initPopup() {
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
       now.getDate()
     ).padStart(2, '0')}`;
+    let origin = settings.leetcodeOrigin || 'https://leetcode.com';
+    if (currentProblem?.url) {
+      try {
+        const parsedOrigin = new URL(currentProblem.url).origin;
+        if (parsedOrigin === 'https://leetcode.com' || parsedOrigin === 'https://leetcode.cn') {
+          origin = parsedOrigin;
+        }
+      } catch {
+        // Keep configured fallback origin
+      }
+    }
     btn.disabled = true;
     btn.textContent = 'Syncing...';
     statusEl.className = 'popup-status-msg hidden';
@@ -70,7 +81,7 @@ async function initPopup() {
         type: 'IMPORT_MISSED_SUBMISSIONS',
         startDate: todayStr,
         endDate: todayStr,
-        origin: 'https://leetcode.com',
+        origin,
       });
       if (!res?.ok) {
         statusEl.textContent = res?.message || res?.error || 'Could not sync from LeetCode.';
@@ -78,7 +89,11 @@ async function initPopup() {
         return;
       }
       if (res.syncedCount > 0) {
-        statusEl.textContent = `Imported ${res.syncedCount} missed solve(s) from today!`;
+        const metaNote =
+          res.metadataWarningCount > 0
+            ? ` (${res.metadataWarningCount} used fallback topic)`
+            : '';
+        statusEl.textContent = `Imported ${res.syncedCount} missed solve(s) from today${metaNote}!`;
         statusEl.className = 'popup-status-msg';
         setTimeout(() => window.location.reload(), 900);
       } else {
@@ -148,12 +163,20 @@ async function initPopup() {
     `;
 
     document.getElementById('popup-topic-select').addEventListener('change', async (e) => {
-      await browserAPI.runtime.sendMessage({
+      const statusEl = document.getElementById('popup-status-msg');
+      const res = await browserAPI.runtime.sendMessage({
         type: 'SET_TOPIC_OVERRIDE',
         slug: currentProblem.slug,
         topicId: e.target.value,
         problem: currentProblem,
       });
+      if (res?.ok && statusEl) {
+        const nextFolder = res.problem?.classification?.primaryTopic?.folderName || e.target.value;
+        statusEl.textContent = res.alreadySyncedFilePath
+          ? `Future syncs → ${nextFolder} (existing file remains at ${res.alreadySyncedFilePath})`
+          : `Primary folder set → ${nextFolder}`;
+        statusEl.className = 'popup-status-msg';
+      }
     });
   }
 

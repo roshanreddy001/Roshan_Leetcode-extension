@@ -15,7 +15,14 @@ function decodeHtmlEntities(text) {
     .replace(/&ge;/gi, '>=')
     .replace(/&minus;/gi, '-')
     .replace(/&times;/gi, '×')
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+    .replace(/&#x([0-9a-f]+);/gi, (full, hex) => {
+      const cp = Number.parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+    })
+    .replace(/&#(\d+);/g, (full, code) => {
+      const cp = Number(code);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+    });
 }
 
 /**

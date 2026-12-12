@@ -135,4 +135,51 @@ describe('GitHubClient REST & Git Data API', () => {
     assert.equal(refCalls, 2);
     assert.ok(seenCacheModes.every((m) => m === 'no-store'));
   });
+
+  it('paginates repositories (including orgs) and polls branch readiness after repo creation', async () => {
+    const page1 = Array.from({ length: 100 }, (_, i) => ({
+      id: i + 1,
+      name: `repo-${i + 1}`,
+      full_name: `octocat/repo-${i + 1}`,
+      owner: { login: 'octocat' },
+      private: false,
+      default_branch: 'main',
+    }));
+    const page2 = [
+      {
+        id: 101,
+        name: 'org-dsa',
+        full_name: 'my-org/org-dsa',
+        owner: { login: 'my-org' },
+        private: true,
+        default_branch: 'main',
+      },
+    ];
+
+    let refAttempts = 0;
+    const mockFetch = async (url) => {
+      if (url.includes('/user/repos') && url.includes('&page=1')) {
+        assert.ok(url.includes('organization_member'));
+        return jsonResponse(200, page1);
+      }
+      if (url.includes('/user/repos') && url.includes('&page=2')) {
+        return jsonResponse(200, page2);
+      }
+      if (url.includes('/git/ref/heads/main')) {
+        refAttempts += 1;
+        if (refAttempts < 3) return jsonResponse(404, { message: 'Not Found' });
+        return jsonResponse(200, { object: { sha: 'init-sha' } });
+      }
+      return jsonResponse(404, { message: 'Not Found' });
+    };
+
+    const client = new GitHubClient('pat_valid', mockFetch);
+    const repos = await client.listRepositories();
+    assert.equal(repos.length, 101);
+    assert.equal(repos[100].fullName, 'my-org/org-dsa');
+
+    const ref = await client.waitForBranch('octocat', 'dsa', 'main', { attempts: 4, delayMs: 0 });
+    assert.equal(ref.object.sha, 'init-sha');
+    assert.equal(refAttempts, 3);
+  });
 });

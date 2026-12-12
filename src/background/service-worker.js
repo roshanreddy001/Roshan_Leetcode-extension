@@ -58,10 +58,25 @@ async function handleMessage(message) {
 
     case 'SET_TOPIC_OVERRIDE': {
       await storage.setTopicOverride(message.slug, message.topicId);
-      const updated = await syncEngine.handleProblemDetected(
-        message.problem || (await storage.getCurrentProblem())
+      const [updated, existingSubmissions] = await Promise.all([
+        syncEngine.handleProblemDetected(
+          message.problem || (await storage.getCurrentProblem())
+        ),
+        storage.getSubmissions(),
+      ]);
+      const slugLower = String(message.slug || '').toLowerCase();
+      const existingSynced = existingSubmissions.find(
+        (s) =>
+          String(s.slug || '').toLowerCase() === slugLower &&
+          s.syncStatus === 'synced' &&
+          s.primaryTopicId !== message.topicId
       );
-      return { ...updated, topics: ALL_TOPICS };
+      return {
+        ...updated,
+        topics: ALL_TOPICS,
+        alreadySyncedFilePath: existingSynced?.filePath || null,
+        alreadySyncedTopicLabel: existingSynced?.primaryTopicLabel || null,
+      };
     }
 
     case 'SUBMISSION_NON_ACCEPTED': {
@@ -104,14 +119,14 @@ async function handleMessage(message) {
         storage.getSettings(),
         storage.getSubmissions(),
       ]);
-      // Brief delay so GitHub finishes creating auto_init's default branch commit
-      await new Promise((r) => setTimeout(r, 1200));
       let scaffoldWarning = null;
       try {
+        const branch = repo.defaultBranch || 'main';
+        await gh.waitForBranch(repo.owner, repo.name, branch);
         await gh.initializeDsaScaffold({
           owner: repo.owner,
           repo: repo.name,
-          branch: repo.defaultBranch || 'main',
+          branch,
           settings,
           submissions,
         });

@@ -18,6 +18,7 @@ import {
 } from '../shared/readme-generator.js';
 import { generateProblemReadme } from '../shared/problem-readme-generator.js';
 import { LANGUAGES, MAX_SYNC_LOGS, STORAGE_KEYS } from '../shared/constants.js';
+import { compactSubmissionsForStorage } from '../shared/storage.js';
 import { GitHubClient } from '../github/github-client.js';
 import { LeetCodeImporter } from './leetcode-importer.js';
 
@@ -42,6 +43,44 @@ export function mergeSyncLogs(remoteLogs = [], localLogs = []) {
   return Array.from(map.values())
     .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime())
     .slice(0, MAX_SYNC_LOGS);
+}
+
+export function mergeSubmissions(remoteSubmissions = [], localSubmissions = []) {
+  const mergedMap = new Map();
+  const seenSubmissionIds = new Set();
+  const canonicalKeyOf = (s) =>
+    `${(s.slug || '').toLowerCase()}::${getLanguageMeta(s.language).ext}::v${s.version || 1}`;
+  const timeOf = (s) => new Date(s?.syncedAt || s?.submittedAt || 0).getTime();
+
+  for (const r of remoteSubmissions) {
+    if (!r || typeof r !== 'object') continue;
+    if (r.submissionId) seenSubmissionIds.add(String(r.submissionId));
+    mergedMap.set(canonicalKeyOf(r), r);
+  }
+  for (const l of localSubmissions) {
+    if (!l || typeof l !== 'object') continue;
+    const k = canonicalKeyOf(l);
+    const prev = mergedMap.get(k);
+    if (!prev && l.submissionId && seenSubmissionIds.has(String(l.submissionId))) {
+      continue;
+    }
+    if (l.submissionId) seenSubmissionIds.add(String(l.submissionId));
+    if (!prev) {
+      mergedMap.set(k, l);
+    } else if (timeOf(prev) > timeOf(l)) {
+      // Remote record is newer: keep remote fields, preserving local code/submissionId if missing remotely
+      mergedMap.set(k, {
+        ...l,
+        ...prev,
+        code: prev.code || l.code,
+        submissionId: prev.submissionId || l.submissionId || null,
+      });
+    } else {
+      mergedMap.set(k, { ...prev, ...l });
+    }
+  }
+
+  return Array.from(mergedMap.values()).sort((a, b) => timeOf(a) - timeOf(b));
 }
 
 export class SyncEngine {
@@ -99,7 +138,39 @@ export class SyncEngine {
     return task;
   }
 
-  async _processAcceptedSubmissionInternal(submission, { isRetry = false, forceUpload = false } = {}) {
+  async _fetchRemoteLedgerAndState(gh, owner, repo, branch) {
+    if (typeof gh?.getFileContent !== 'function') {
+      return { remoteState: null, remoteLogs: [] };
+    }
+    const [stateFile, logsFile] = await Promise.all([
+      gh.getFileContent(owner, repo, '.leetcode-autosync/state.json', branch).catch(() => null),
+      gh.getFileContent(owner, repo, '.leetcode-autosync/sync-logs.json', branch).catch(() => null),
+    ]);
+    let remoteState = null;
+    if (stateFile?.content) {
+      try {
+        const parsed = JSON.parse(stateFile.content);
+        if (parsed && typeof parsed === 'object') remoteState = parsed;
+      } catch {
+        // Ignore malformed remote state
+      }
+    }
+    let remoteLogs = [];
+    if (logsFile?.content) {
+      try {
+        const parsed = JSON.parse(logsFile.content);
+        if (Array.isArray(parsed)) remoteLogs = parsed;
+      } catch {
+        // Ignore malformed remote logs
+      }
+    }
+    return { remoteState, remoteLogs };
+  }
+
+  async _processAcceptedSubmissionInternal(
+    submission,
+    { isRetry = false, forceUpload = false, ignoreAutoSync = false } = {}
+  ) {
     // 1. Strict Accepted guard
     const statusCode = Number(submission?.statusCode);
     const statusMsg = String(submission?.statusMsg || '');
@@ -131,7 +202,7 @@ export class SyncEngine {
       this.storage.getRevisions(),
     ]);
 
-    if (!settings.autoSync && !forceUpload) {
+    if (!settings.autoSync && !ignoreAutoSync && !forceUpload) {
       return { status: 'skipped', message: 'Auto-sync is paused in Settings.' };
     }
 
@@ -226,7 +297,30 @@ export class SyncEngine {
       commitMessage,
     };
 
-    const nextSubmissions = [...existingSubmissions, record];
+    const gh = this.createGitHubClient(auth.token);
+    const branch = auth.branch || settings.defaultBranch || 'main';
+
+    // Pull any unseen remote state/logs from other devices before generating repo files
+    const { remoteState, remoteLogs } = await this._fetchRemoteLedgerAndState(
+      gh,
+      auth.repoOwner,
+      auth.repoName,
+      branch
+    );
+    const mergedExistingSubmissions =
+      Array.isArray(remoteState?.submissions) && remoteState.submissions.length > 0
+        ? mergeSubmissions(remoteState.submissions, existingSubmissions)
+        : existingSubmissions;
+    const mergedRevisions =
+      remoteState?.revisions && typeof remoteState.revisions === 'object'
+        ? { ...remoteState.revisions, ...revisions }
+        : revisions;
+    const mergedOverrides =
+      remoteState?.topicOverrides && typeof remoteState.topicOverrides === 'object'
+        ? { ...remoteState.topicOverrides, ...overrides }
+        : overrides;
+
+    const nextSubmissions = [...mergedExistingSubmissions, record];
     const filesToCommit = [{ path: pathInfo.filePath, content: formattedContent }];
 
     if (settings.includeProblemNotes !== false) {
@@ -250,7 +344,7 @@ export class SyncEngine {
       filePath: record.filePath,
       message: `Synced ${record.number ? `#${record.number} ` : ''}${record.title} → ${record.filePath}`,
     };
-    const projectedLogs = mergeSyncLogs([], [newLogEntry, ...existingLogs]);
+    const projectedLogs = mergeSyncLogs(remoteLogs, [newLogEntry, ...existingLogs]);
 
     // Always persist immutable progression ledger & cloud state on GitHub
     filesToCommit.push(
@@ -262,8 +356,8 @@ export class SyncEngine {
         path: '.leetcode-autosync/state.json',
         content: generateCloudStateJson({
           submissions: nextSubmissions,
-          revisions,
-          topicOverrides: overrides,
+          revisions: mergedRevisions,
+          topicOverrides: mergedOverrides,
           settings,
         }),
       }
@@ -286,8 +380,6 @@ export class SyncEngine {
 
     // 7. Commit atomically to GitHub
     try {
-      const gh = this.createGitHubClient(auth.token);
-      const branch = auth.branch || settings.defaultBranch || 'main';
       const commitRes = await gh.commitFilesBatch({
         owner: auth.repoOwner,
         repo: auth.repoName,
@@ -297,13 +389,28 @@ export class SyncEngine {
       });
 
       record.commitSha = commitRes?.commitSha || null;
+      if (remoteState) {
+        if (mergedExistingSubmissions.length !== existingSubmissions.length) {
+          await this.storage.setValue(STORAGE_KEYS.SUBMISSIONS, mergedExistingSubmissions);
+        }
+        if (Object.keys(mergedRevisions).length !== Object.keys(revisions).length) {
+          await this.storage.setValue(STORAGE_KEYS.REVISIONS, mergedRevisions);
+        }
+        if (Object.keys(mergedOverrides).length !== Object.keys(overrides).length) {
+          await this.storage.setValue(STORAGE_KEYS.TOPIC_OVERRIDES, mergedOverrides);
+        }
+      }
       await this.storage.addSubmission(record);
       await this.removeFromRetryQueue(submission);
 
-      await this.storage.appendSyncLog({
-        ...newLogEntry,
-        commitSha: record.commitSha,
-      });
+      if (remoteLogs.length > 0) {
+        await this.storage.setValue(STORAGE_KEYS.SYNC_LOGS, projectedLogs);
+      } else {
+        await this.storage.appendSyncLog({
+          ...newLogEntry,
+          commitSha: record.commitSha,
+        });
+      }
 
       await this.onBadgeUpdate?.('✓', '#16a34a');
       return {
@@ -349,6 +456,7 @@ export class SyncEngine {
       key,
       submission: { ...submission, _retryAttempts: attempts },
       attempts,
+      maxRetriesReached: attempts >= MAX_RETRY_ATTEMPTS,
       lastError: errorMessage,
       requiresAuth: Boolean(meta.requiresAuth),
       failedAt: new Date().toISOString(),
@@ -383,14 +491,15 @@ export class SyncEngine {
 
     for (const item of queue) {
       const due = forceAll || new Date(item.nextRetryAt || 0).getTime() <= now;
-      if (!due || item.attempts >= MAX_RETRY_ATTEMPTS) {
+      const exhausted = !forceAll && item.attempts >= MAX_RETRY_ATTEMPTS;
+      if (!due || exhausted) {
         stillFailed.push(item);
         continue;
       }
       processed += 1;
       const res = await this.processAcceptedSubmission(
         { ...item.submission, _retryAttempts: item.attempts },
-        { isRetry: true, forceUpload: true }
+        { isRetry: true, ignoreAutoSync: true }
       );
       if (res.status === 'synced' || res.status === 'duplicate') {
         succeeded += 1;
@@ -623,27 +732,8 @@ export class SyncEngine {
     }
 
     // Merge remote + local submissions cleanly by canonical problem+extension+version key
-    const mergedMap = new Map();
-    const seenSubmissionIds = new Set();
-    const canonicalKeyOf = (s) =>
-      `${(s.slug || '').toLowerCase()}::${getLanguageMeta(s.language).ext}::v${s.version || 1}`;
-
-    for (const r of remoteSubmissions) {
-      if (r.submissionId) seenSubmissionIds.add(String(r.submissionId));
-      mergedMap.set(canonicalKeyOf(r), r);
-    }
-    for (const l of localSubmissions) {
-      const k = canonicalKeyOf(l);
-      const prev = mergedMap.get(k);
-      if (!prev && l.submissionId && seenSubmissionIds.has(String(l.submissionId))) {
-        continue;
-      }
-      if (l.submissionId) seenSubmissionIds.add(String(l.submissionId));
-      mergedMap.set(k, prev ? { ...prev, ...l } : l);
-    }
-
-    const mergedSubmissions = Array.from(mergedMap.values()).sort(
-      (a, b) => new Date(a.syncedAt || a.submittedAt || 0) - new Date(b.syncedAt || b.submittedAt || 0)
+    const mergedSubmissions = compactSubmissionsForStorage(
+      mergeSubmissions(remoteSubmissions, localSubmissions)
     );
     const mergedRevisions = { ...remoteRevisions, ...localRevisions };
     const mergedOverrides = { ...remoteOverrides, ...localOverrides };
@@ -775,6 +865,7 @@ export class SyncEngine {
     let syncedCount = 0;
     let skippedCount = scan.items.length - toImport.length;
     let failedCount = 0;
+    let metadataWarningCount = 0;
     const results = [];
 
     for (let i = 0; i < toImport.length; i++) {
@@ -786,7 +877,10 @@ export class SyncEngine {
       if (!metaCache.has(item.slug)) {
         metaCache.set(item.slug, await importer.fetchQuestionMetadata(item.slug));
       }
-      const meta = metaCache.get(item.slug) || {};
+      const fetchedMeta = metaCache.get(item.slug);
+      const metadataMissing = !fetchedMeta;
+      if (metadataMissing) metadataWarningCount += 1;
+      const meta = fetchedMeta || {};
 
       const res = await this.processAcceptedSubmission(
         {
@@ -802,7 +896,7 @@ export class SyncEngine {
           exampleTestcaseList: meta.exampleTestcaseList || [],
           hints: meta.hints || [],
         },
-        { forceUpload: true }
+        { ignoreAutoSync: true }
       );
 
       if (res.status === 'synced') syncedCount += 1;
@@ -816,14 +910,17 @@ export class SyncEngine {
         submittedAt: item.submittedAt,
         status: res.status,
         filePath: res.filePath || null,
-        message: res.message,
+        metadataMissing,
+        message: metadataMissing
+          ? `${res.message || res.status} (GraphQL metadata unavailable — filed with fallback topic/number)`
+          : res.message,
       });
     }
 
     await this.storage.appendSyncLog({
-      level: failedCount > 0 ? 'warning' : 'info',
+      level: failedCount > 0 || metadataWarningCount > 0 ? 'warning' : 'info',
       action: 'mobile-date-import',
-      message: `Date import (${startDate}${endDate !== startDate ? ` → ${endDate}` : ''}): synced ${syncedCount}, skipped ${skippedCount}, failed ${failedCount}.`,
+      message: `Date import (${startDate}${endDate !== startDate ? ` → ${endDate}` : ''}): synced ${syncedCount}, skipped ${skippedCount}, failed ${failedCount}${metadataWarningCount > 0 ? `, metadata fallback: ${metadataWarningCount}` : ''}.`,
     });
 
     return {
@@ -834,6 +931,7 @@ export class SyncEngine {
       syncedCount,
       skippedCount,
       failedCount,
+      metadataWarningCount,
       results,
     };
   }

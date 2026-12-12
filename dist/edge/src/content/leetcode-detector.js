@@ -180,13 +180,36 @@
     const title = titleMatch ? titleMatch[2] : rawTitle || slug.replace(/-/g, ' ');
 
     let difficulty = 'Medium';
-    const diffCandidates = document.querySelectorAll('div[class*="difficulty"], span, div');
-    for (const el of diffCandidates) {
-      if (el.children.length === 0) {
-        const txt = el.textContent.trim();
-        if (txt === 'Easy' || txt === 'Medium' || txt === 'Hard') {
-          difficulty = txt;
-          break;
+    const headerScope =
+      titleEl?.closest('div[class*="flex"]')?.parentElement ||
+      document.querySelector('[data-track-load="description_content"]')?.parentElement ||
+      document;
+    const diffSelectors = [
+      'div[diff]',
+      '[data-difficulty]',
+      'div[class*="difficulty"]',
+      'div[class*="text-difficulty"]',
+      'span[class*="text-difficulty"]',
+    ];
+    let matchedDiff = false;
+    for (const sel of diffSelectors) {
+      const el = headerScope.querySelector(sel) || document.querySelector(sel);
+      const txt = el?.textContent?.trim();
+      if (txt === 'Easy' || txt === 'Medium' || txt === 'Hard') {
+        difficulty = txt;
+        matchedDiff = true;
+        break;
+      }
+    }
+    if (!matchedDiff && headerScope !== document) {
+      const scopedCandidates = headerScope.querySelectorAll('span, div');
+      for (const el of scopedCandidates) {
+        if (el.children.length === 0) {
+          const txt = el.textContent.trim();
+          if (txt === 'Easy' || txt === 'Medium' || txt === 'Hard') {
+            difficulty = txt;
+            break;
+          }
         }
       }
     }
@@ -484,6 +507,9 @@
         message: reply.message || 'Queued for retry',
       };
     } else {
+      if (!reply.queued) {
+        pendingSyncIds.delete(dedupKey);
+      }
       lastSyncBanner = {
         state: 'error',
         message: reply.message || 'Sync failed',
@@ -579,8 +605,10 @@
       if (res?.ok && res.problem) {
         currentProblem = res.problem;
         lastSyncBanner = {
-          state: 'idle',
-          message: `Folder set → ${currentProblem.classification?.primaryTopic?.folderName}`,
+          state: res.alreadySyncedFilePath ? 'warning' : 'idle',
+          message: res.alreadySyncedFilePath
+            ? `Future syncs → ${currentProblem.classification?.primaryTopic?.folderName} (existing file remains at ${res.alreadySyncedFilePath})`
+            : `Folder set → ${currentProblem.classification?.primaryTopic?.folderName}`,
         };
         renderPill();
       }

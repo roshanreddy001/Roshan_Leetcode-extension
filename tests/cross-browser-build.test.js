@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { buildAllTargets } from '../scripts/build.mjs';
@@ -60,10 +61,76 @@ describe('Cross-Browser Build & Manifest Validation', () => {
         assert.equal(manifest.background.service_worker, 'src/background/service-worker.js');
         assert.equal(manifest.background.scripts, undefined);
       }
+      assert.deepEqual(manifest.web_accessible_resources?.[0]?.resources, ['src/content/page-bridge.js']);
     }
 
     // Ensure root source tree still matches built files cleanly
     assert.ok(fs.existsSync(path.join(ROOT, 'src/content/page-bridge.js')));
+  });
+
+  it('intercepts submit and check responses in page-bridge.js without disturbing fetch', async () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src/content/page-bridge.js'), 'utf8');
+    const posted = [];
+    const originalFetch = async (url) => {
+      if (url.includes('/submit/')) {
+        const payload = { submission_id: 4242 };
+        return {
+          ok: true,
+          clone: () => ({ async json() { return payload; } }),
+          async json() { return payload; },
+        };
+      }
+      if (url.includes('/check/')) {
+        const payload = {
+          state: 'SUCCESS',
+          status_code: 10,
+          status_msg: 'Accepted',
+          lang: 'python3',
+          status_runtime: '4 ms',
+        };
+        return {
+          ok: true,
+          clone: () => ({ async json() { return payload; } }),
+          async json() { return payload; },
+        };
+      }
+      return { ok: true, clone: () => ({ async json() { return {}; } }) };
+    };
+
+    const sandbox = {
+      window: {
+        location: { origin: 'https://leetcode.com', href: 'https://leetcode.com/problems/two-sum/' },
+        fetch: originalFetch,
+        postMessage(msg) {
+          posted.push(msg);
+        },
+        addEventListener() {},
+      },
+      history: { pushState() {}, replaceState() {} },
+      XMLHttpRequest: function MockXHR() {},
+      URL,
+      Request: undefined,
+    };
+    sandbox.XMLHttpRequest.prototype = { open() {}, send() {} };
+    sandbox.globalThis = sandbox.window;
+
+    vm.runInNewContext(source, sandbox);
+
+    await sandbox.window.fetch('https://leetcode.com/problems/two-sum/submit/', {
+      method: 'POST',
+      body: JSON.stringify({ lang: 'python3', typed_code: 'class Solution:\n    pass' }),
+    });
+    await sandbox.window.fetch('https://leetcode.com/submissions/detail/4242/check/');
+    await new Promise((r) => setTimeout(r, 10));
+
+    const started = posted.find((m) => m.type === 'SUBMISSION_STARTED');
+    const result = posted.find((m) => m.type === 'SUBMISSION_RESULT');
+    assert.ok(started);
+    assert.equal(started.payload.submissionId, '4242');
+    assert.ok(result);
+    assert.equal(result.payload.isAccepted, true);
+    assert.equal(result.payload.slug, 'two-sum');
+    assert.equal(result.payload.code, 'class Solution:\n    pass');
   });
 
   it('passes syntax checks on every JS file in src/', () => {

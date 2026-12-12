@@ -1,6 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemoryStorageBackend, StorageManager } from '../src/shared/storage.js';
+import {
+  compactSubmissionsForStorage,
+  createMemoryStorageBackend,
+  StorageManager,
+} from '../src/shared/storage.js';
 import { SyncEngine } from '../src/background/sync-engine.js';
 
 function createMockGitHubClient({ shouldFail = false } = {}) {
@@ -338,5 +342,156 @@ describe('End-to-End SyncEngine Orchestration', () => {
     const mergedLogs = await freshStorage.getSyncLogs();
     assert.ok(mergedLogs.some((l) => l.id === 'local-log-1'));
     assert.ok(mergedLogs.some((l) => l.id === 'remote-log-1'));
+  });
+
+  it('retries exhausted items on forceAll without duplicating existing submissions and merges remote state', async () => {
+    const storage = new StorageManager(createMemoryStorageBackend());
+    await storage.updateSettings({ autoSync: false });
+    await storage.setGitHubAuth({
+      token: 'ghp_test_token',
+      username: 'tester',
+      repoOwner: 'tester',
+      repoName: 'dsa-repo',
+      branch: 'main',
+    });
+
+    // Existing synced problem
+    await storage.addSubmission({
+      id: 'existing-1',
+      submissionId: '900',
+      slug: 'two-sum',
+      language: 'python3',
+      codeHash: 'hash-already-synced',
+      version: 1,
+      syncStatus: 'synced',
+      syncedAt: '2026-12-01T10:00:00.000Z',
+    });
+
+    // Queued item that already hit MAX_RETRY_ATTEMPTS (5)
+    await storage.setRetryQueue([
+      {
+        key: 'valid-parentheses::901',
+        attempts: 5,
+        maxRetriesReached: true,
+        nextRetryAt: '2099-01-01T00:00:00.000Z',
+        submission: {
+          submissionId: '901',
+          number: '20',
+          slug: 'valid-parentheses',
+          title: 'Valid Parentheses',
+          difficulty: 'Easy',
+          topicTags: ['Stack'],
+          language: 'python3',
+          code: 'class Solution:\n    def isValid(self, s):\n        return True',
+          statusCode: 10,
+          statusMsg: 'Accepted',
+          isAccepted: true,
+        },
+      },
+      {
+        key: 'two-sum::900',
+        attempts: 5,
+        maxRetriesReached: true,
+        nextRetryAt: '2099-01-01T00:00:00.000Z',
+        submission: {
+          submissionId: '900',
+          number: '1',
+          slug: 'two-sum',
+          title: 'Two Sum',
+          difficulty: 'Easy',
+          topicTags: ['Array'],
+          language: 'python3',
+          code: 'class Solution:\n    pass',
+          statusCode: 10,
+          statusMsg: 'Accepted',
+          isAccepted: true,
+        },
+      },
+    ]);
+
+    const commits = [];
+    const engine = new SyncEngine({
+      storage,
+      createGitHubClient: () => ({
+        async getFileContent(_owner, _repo, path) {
+          if (path === '.leetcode-autosync/state.json') {
+            return {
+              content: JSON.stringify({
+                submissions: [
+                  {
+                    id: 'remote-1',
+                    submissionId: '888',
+                    number: '217',
+                    slug: 'contains-duplicate',
+                    title: 'Contains Duplicate',
+                    difficulty: 'Easy',
+                    primaryTopicId: 'arrays',
+                    primaryTopicLabel: 'Arrays',
+                    language: 'python3',
+                    languageLabel: 'Python3',
+                    filePath: 'Arrays/Easy/0217-contains-duplicate/0217-contains-duplicate.py',
+                    syncedAt: '2026-12-02T10:00:00.000Z',
+                    syncStatus: 'synced',
+                  },
+                ],
+                revisions: { 'contains-duplicate': { flagged: true, notes: 'Remote note' } },
+              }),
+            };
+          }
+          return null;
+        },
+        async commitFilesBatch(payload) {
+          commits.push(payload);
+          return { commitSha: `sha-${commits.length}` };
+        },
+      }),
+    });
+
+    // Background alarm retry (forceAll: false) must skip exhausted items
+    const autoRes = await engine.retryQueuedSubmissions({ forceAll: false });
+    assert.equal(autoRes.processed, 0);
+    assert.equal(autoRes.remaining, 2);
+
+    // Manual retry (forceAll: true) must process both even with autoSync=false,
+    // upload valid-parentheses while skipping duplicate two-sum, and preserve remote contains-duplicate
+    const manualRes = await engine.retryQueuedSubmissions({ forceAll: true });
+    assert.equal(manualRes.processed, 2);
+    assert.equal(manualRes.succeeded, 2);
+    assert.equal(manualRes.remaining, 0);
+    assert.equal(commits.length, 1);
+
+    const subs = await storage.getSubmissions();
+    assert.ok(subs.some((s) => s.slug === 'contains-duplicate'));
+    assert.ok(subs.some((s) => s.slug === 'valid-parentheses'));
+    assert.equal(subs.filter((s) => s.slug === 'two-sum').length, 1);
+  });
+
+  it('compacts stored submissions by capping versions per key and pruning old inline code', () => {
+    const entries = [];
+    for (let i = 1; i <= 15; i++) {
+      entries.push({
+        id: `v-${i}`,
+        slug: 'two-sum',
+        language: 'python3',
+        version: i,
+        code: `print(${i})`,
+        codeHash: `hash-${i}`,
+        filePath: `Arrays/Easy/0001-two-sum/0001-two-sum.v${i}.py`,
+        syncStatus: 'synced',
+        syncedAt: new Date(2026, 0, i).toISOString(),
+      });
+    }
+    const compacted = compactSubmissionsForStorage(entries, {
+      maxVersionsPerKey: 10,
+      maxInlineCodeCount: 3,
+    });
+    assert.equal(compacted.length, 10);
+    assert.equal(compacted[0].version, 6);
+    assert.equal(compacted[9].version, 15);
+    // Only the latest 3 retain inline code; older ones keep codeHash & filePath
+    assert.equal(compacted[0].code, undefined);
+    assert.equal(compacted[0].codeHash, 'hash-6');
+    assert.equal(compacted[7].code, 'print(13)');
+    assert.equal(compacted[9].code, 'print(15)');
   });
 });

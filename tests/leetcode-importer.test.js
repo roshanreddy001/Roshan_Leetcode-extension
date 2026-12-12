@@ -192,6 +192,7 @@ describe('LeetCode Mobile / Missed Submission Date Importer', () => {
     assert.equal(result.foundCount, 2);
     assert.equal(result.syncedCount, 1);
     assert.equal(result.skippedCount, 1); // Two Sum #800 skipped cleanly
+    assert.equal(result.metadataWarningCount, 0);
     assert.equal(commits.length, 1);
     assert.ok(
       commits[0].files.some(
@@ -204,5 +205,54 @@ describe('LeetCode Mobile / Missed Submission Date Importer', () => {
     const decCal = buildMonthlyCalendar(allSubs, 2026, 11);
     const dec3Day = decCal.days.find((d) => d.dateKey === '2026-12-03');
     assert.equal(dec3Day.count, 2);
+
+    // Importing when fetchQuestionMetadata returns null reports metadataWarningCount
+    const fallbackEngine = new SyncEngine({
+      storage: new StorageManager(createMemoryStorageBackend()),
+      createLeetCodeImporter: () => ({
+        async fetchSubmissionsInDateRange() {
+          return {
+            ok: true,
+            pagesScanned: 1,
+            submissions: [
+              {
+                submissionId: '802',
+                slug: 'merge-intervals',
+                title: 'Merge Intervals',
+                language: 'python3',
+                code: 'class Solution:\n    def merge(self, intervals):\n        return intervals',
+                statusCode: 10,
+                statusMsg: 'Accepted',
+                isAccepted: true,
+                submittedAt: new Date(dec3Ts * 1000).toISOString(),
+              },
+            ],
+          };
+        },
+        async fetchQuestionMetadata() {
+          return null;
+        },
+      }),
+      createGitHubClient: () => ({
+        async commitFilesBatch() {
+          return { commitSha: 'sha-fallback' };
+        },
+      }),
+    });
+    await fallbackEngine.storage.setGitHubAuth({
+      token: 'ghp_test',
+      username: 'tester',
+      repoOwner: 'tester',
+      repoName: 'dsa-repo',
+      branch: 'main',
+    });
+    const warnResult = await fallbackEngine.importMissedSubmissions({
+      startDate: '2026-12-03',
+      endDate: '2026-12-03',
+      commitDelayMs: 0,
+    });
+    assert.equal(warnResult.syncedCount, 1);
+    assert.equal(warnResult.metadataWarningCount, 1);
+    assert.equal(warnResult.results[0].metadataMissing, true);
   });
 });

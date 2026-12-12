@@ -150,6 +150,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'dark',
   showLeetCodeOverlay: true,
   defaultBranch: 'main',
+  leetcodeOrigin: 'https://leetcode.com',
 };
 
 export const RETRY_ALARM_NAME = 'leetcode-autosync-retry';

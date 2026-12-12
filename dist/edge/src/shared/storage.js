@@ -1,9 +1,74 @@
 import { browserAPI } from './browser-api.js';
 import {
   DEFAULT_SETTINGS,
+  MAX_HISTORY_VERSIONS_PER_KEY,
   MAX_SYNC_LOGS,
   STORAGE_KEYS,
 } from './constants.js';
+import { getLanguageMeta } from './file-formatter.js';
+
+const DEFAULT_MAX_INLINE_CODE_SUBMISSIONS = 100;
+
+/**
+ * Caps stored versions per (slug, extension) to MAX_HISTORY_VERSIONS_PER_KEY and strips
+ * redundant inline `code` strings from older synced submissions (keeping `codeHash` and
+ * `filePath` so duplicate detection works and GitHub remains the source of truth).
+ */
+export function compactSubmissionsForStorage(
+  submissions = [],
+  {
+    maxVersionsPerKey = MAX_HISTORY_VERSIONS_PER_KEY,
+    maxInlineCodeCount = DEFAULT_MAX_INLINE_CODE_SUBMISSIONS,
+  } = {}
+) {
+  if (!Array.isArray(submissions) || submissions.length === 0) return [];
+
+  // 1. Cap versions per (slug, file extension) keeping the latest entries
+  const grouped = new Map();
+  const passthrough = [];
+  for (const item of submissions) {
+    if (!item || typeof item !== 'object') continue;
+    if (!item.slug) {
+      passthrough.push(item);
+      continue;
+    }
+    const key = `${String(item.slug).toLowerCase()}::${getLanguageMeta(item.language).ext}`;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(item);
+  }
+
+  const capped = [...passthrough];
+  for (const list of grouped.values()) {
+    if (list.length <= maxVersionsPerKey) {
+      capped.push(...list);
+    } else {
+      const sorted = [...list].sort(
+        (a, b) =>
+          new Date(a.syncedAt || a.submittedAt || 0).getTime() -
+          new Date(b.syncedAt || b.submittedAt || 0).getTime()
+      );
+      capped.push(...sorted.slice(-maxVersionsPerKey));
+    }
+  }
+
+  // Sort chronologically (oldest -> newest)
+  capped.sort(
+    (a, b) =>
+      new Date(a.syncedAt || a.submittedAt || 0).getTime() -
+      new Date(b.syncedAt || b.submittedAt || 0).getTime()
+  );
+
+  // 2. Strip inline code on older synced submissions that already have a GitHub filePath
+  const inlineThreshold = Math.max(0, capped.length - maxInlineCodeCount);
+  return capped.map((item, idx) => {
+    if (idx < inlineThreshold && item.syncStatus === 'synced' && item.filePath && item.code) {
+      const copy = { ...item };
+      delete copy.code;
+      return copy;
+    }
+    return item;
+  });
+}
 
 /**
  * Abstracted storage layer using browser.storage.local (with in-memory fallback for Node tests).
@@ -87,11 +152,12 @@ export class StorageManager {
     return this.getValue(STORAGE_KEYS.SUBMISSIONS, []);
   }
 
-  async addSubmission(entry) {
+  async addSubmission(entry, compactOpts = {}) {
     const list = await this.getSubmissions();
     list.push(entry);
-    await this.setValue(STORAGE_KEYS.SUBMISSIONS, list);
-    return list;
+    const compacted = compactSubmissionsForStorage(list, compactOpts);
+    await this.setValue(STORAGE_KEYS.SUBMISSIONS, compacted);
+    return compacted;
   }
 
   async getTopicOverrides() {

@@ -80,4 +80,13 @@ describe('Problem Visual README & Complexity Analyzer', () => {
     assert.ok(md.includes('## Complexity & Submission Metrics'));
     assert.ok(md.includes('0 ms (Beats 100.0%)'));
   });
+
+  it('decodes surrogate-pair decimal and hex HTML entities without corruption', () => {
+    const sections = parseProblemSections(
+      '<p>Return smiley &#128512; and rocket &#x1F680; with &le; 10 items.</p>'
+    );
+    assert.ok(sections.description.includes('😀'));
+    assert.ok(sections.description.includes('🚀'));
+    assert.ok(sections.description.includes('<= 10'));
+  });
 });

@@ -49,8 +49,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "src/content/page-bridge.js",
-        "assets/icons/icon-32.png"
+        "src/content/page-bridge.js"
       ],
       "matches": [
         "https://leetcode.com/*",

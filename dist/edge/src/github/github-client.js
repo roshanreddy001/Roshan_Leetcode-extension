@@ -137,17 +137,45 @@ export class GitHubClient {
     };
   }
 
-  async listRepositories() {
-    const { data } = await this.request('/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator');
-    return (Array.isArray(data) ? data : []).map((r) => ({
-      id: r.id,
-      name: r.name,
-      fullName: r.full_name,
-      owner: r.owner?.login,
-      private: Boolean(r.private),
-      defaultBranch: r.default_branch || 'main',
-      htmlUrl: r.html_url,
-    }));
+  async listRepositories({ maxPages = 3 } = {}) {
+    const all = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const { data } = await this.request(
+        `/user/repos?sort=updated&per_page=100&page=${page}&affiliation=owner,collaborator,organization_member`
+      );
+      const items = Array.isArray(data) ? data : [];
+      for (const r of items) {
+        all.push({
+          id: r.id,
+          name: r.name,
+          fullName: r.full_name,
+          owner: r.owner?.login,
+          private: Boolean(r.private),
+          defaultBranch: r.default_branch || 'main',
+          htmlUrl: r.html_url,
+        });
+      }
+      if (items.length < 100) break;
+    }
+    return all;
+  }
+
+  async waitForBranch(owner, repo, branch = 'main', { attempts = 6, delayMs = 400 } = {}) {
+    const baseRepo = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    let lastErr = null;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        const { data } = await this.request(`${baseRepo}/git/ref/heads/${encodeURIComponent(branch)}`);
+        return data;
+      } catch (err) {
+        lastErr = err;
+        if (err.status !== 404 && err.status !== 409) throw err;
+        if (i < attempts - 1 && delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+      }
+    }
+    throw lastErr || new Error(`Branch "${branch}" was not initialized in time.`);
   }
 
   async getRepository(owner, repo) {
