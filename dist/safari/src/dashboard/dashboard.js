@@ -27,7 +27,7 @@ let cachedState = null;
 const collapsedDateKeys = new Set();
 let activeTopicTierFilter = '';
 let activeTopicSort = 'default';
-let activeRevisionFilter = 'all';
+let activeRevisionFilter = 'due';
 let activeLogLevelFilter = '';
 let diffSplitMode = false;
 const VALID_TABS = new Set(['overview', 'topics', 'history', 'revisions', 'github', 'errors', 'settings']);
@@ -115,26 +115,29 @@ function applyThemeToDom(settings = {}) {
 
 function renderPaletteControls(settings = {}) {
   const { mode, palette } = applyThemeToDom(settings);
+  const currentPaletteObj = THEME_PALETTES.find((p) => p.id === palette) || THEME_PALETTES[0];
 
-  const dotsEl = document.getElementById('topbar-palette-dots');
-  if (dotsEl) {
-    dotsEl.innerHTML = THEME_PALETTES.map((p) => {
-      const shade = p[mode];
-      return `<button type="button" class="palette-dot ${p.id === palette ? 'active' : ''}" data-palette-id="${
-        p.id
-      }" title="${escapeHtml(p.name)} (${mode})" aria-label="${escapeHtml(
-        p.name
-      )}" style="background: linear-gradient(135deg, ${shade.accent}, ${shade.secondary})"></button>`;
-    }).join('');
-    dotsEl.querySelectorAll('.palette-dot').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const nextPalette = btn.dataset.paletteId;
+  const swatchEl = document.getElementById('topbar-palette-swatch');
+  if (swatchEl && currentPaletteObj) {
+    const shade = currentPaletteObj[mode];
+    swatchEl.style.background = `linear-gradient(135deg, ${shade.accent}, ${shade.secondary})`;
+  }
+
+  const selectEl = document.getElementById('topbar-palette-select');
+  if (selectEl) {
+    if (selectEl.options.length !== THEME_PALETTES.length) {
+      selectEl.innerHTML = THEME_PALETTES.map(
+        (p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+      ).join('');
+      selectEl.onchange = async () => {
+        const nextPalette = selectEl.value;
         await storage.updateSettings({ themePalette: nextPalette });
         cachedState.settings = { ...cachedState.settings, themePalette: nextPalette };
         renderPaletteControls(cachedState.settings);
         showToast(`Theme palette → ${THEME_PALETTES.find((p) => p.id === nextPalette)?.name || nextPalette}`);
-      });
-    });
+      };
+    }
+    selectEl.value = palette;
   }
 
   const gridEl = document.getElementById('settings-palette-grid');
@@ -220,8 +223,8 @@ function renderSidebarFooter(auth) {
     : `<span class="profile-avatar-fallback">${escapeHtml(initials)}</span><span class="status-dot ${dotClass}" id="sidebar-status-dot"></span>`;
 }
 
-function renderAll() {
-  const { settings, auth, submissions, retryQueue, syncLogs, revisions } = cachedState;
+function buildDashboardMetrics(state) {
+  const { settings, submissions, revisions } = state;
   const overview = computeOverviewStats(submissions);
   const mastery = computeTopicMastery(submissions);
   const calendar = buildContributionCalendar(submissions, 182);
@@ -237,10 +240,22 @@ function renderAll() {
     velocity,
     revisions,
   });
+  return { overview, mastery, calendar, velocity, perf, revList, engagement };
+}
 
-  // Sidebar & badges
+function renderAll() {
+  const { settings, auth, submissions, retryQueue, syncLogs } = cachedState;
+  const { overview, mastery, calendar, velocity, perf, revList, engagement } =
+    buildDashboardMetrics(cachedState);
+
+  // Sidebar & badges (Revision badge tracks only actionable due items)
+  const dueRevisionCount = revList.filter((r) => r.isDue).length;
   document.getElementById('sidebar-browser').textContent = `${detectBrowserFamily()} · MV3`;
-  document.getElementById('nav-rev-count').textContent = String(revList.length);
+  const navRevBadge = document.getElementById('nav-rev-count');
+  if (navRevBadge) {
+    navRevBadge.textContent = String(dueRevisionCount);
+    navRevBadge.classList.toggle('warn', dueRevisionCount > 0);
+  }
   document.getElementById('nav-err-count').textContent = String(retryQueue.length);
   renderSidebarFooter(auth);
 
@@ -252,24 +267,19 @@ function renderAll() {
   document.getElementById('kpi-hard').textContent = String(overview.hard);
 
   const totalDenom = overview.totalSolved || 1;
-  const easyPct = Math.round((overview.easy / totalDenom) * 100);
-  const mediumPct = Math.round((overview.medium / totalDenom) * 100);
-  const hardPct = Math.round((overview.hard / totalDenom) * 100);
-  document.getElementById('kpi-easy-pct').textContent = `${overview.totalSolved ? easyPct : 0}%`;
-  document.getElementById('kpi-medium-pct').textContent = `${overview.totalSolved ? mediumPct : 0}%`;
-  document.getElementById('kpi-hard-pct').textContent = `${overview.totalSolved ? hardPct : 0}%`;
-  const setBar = (id, pct) => {
-    const el = document.getElementById(id);
-    if (el) el.style.width = `${overview.totalSolved ? pct : 0}%`;
-  };
-  setBar('kpi-easy-bar', easyPct);
-  setBar('kpi-medium-bar', mediumPct);
-  setBar('kpi-hard-bar', hardPct);
+  const easyPct = overview.totalSolved ? Math.round((overview.easy / totalDenom) * 100) : 0;
+  const mediumPct = overview.totalSolved ? Math.round((overview.medium / totalDenom) * 100) : 0;
+  const hardPct = overview.totalSolved ? Math.round((overview.hard / totalDenom) * 100) : 0;
+  document.getElementById('kpi-easy-pct').textContent = `${easyPct}% Easy questions solved till now`;
+  document.getElementById('kpi-medium-pct').textContent = `${mediumPct}% Medium questions solved till now`;
+  document.getElementById('kpi-hard-pct').textContent = `${hardPct}% Hard questions solved till now`;
   document.getElementById('kpi-streak').textContent = `${calendar.currentStreak}d`;
-  document.getElementById('kpi-longest-streak').textContent = `Longest: ${calendar.longestStreak}d`;
+  document.getElementById('kpi-longest-streak').textContent = engagement.streakAtRisk
+    ? `Longest: ${calendar.longestStreak}d · ${engagement.dayTimeLeftLabel}`
+    : `Longest: ${calendar.longestStreak}d · Next: ${engagement.nextStreakMilestone}d`;
 
   renderOverviewActionStrip(overview, revList, retryQueue, calendar, engagement);
-  renderWeeklyVelocityChart(velocity, engagement.weeklyTarget);
+  renderWeeklyVelocityChart(velocity, engagement);
   renderDifficultyDonut(overview);
   renderReadinessGauge(mastery);
   renderTargetsAndMilestones(engagement);
@@ -374,16 +384,23 @@ function renderOverviewActionStrip(overview, revList, retryQueue, calendar, enga
   const parts = [];
   if (engagement) {
     parts.push(
-      `<span><strong>Today:</strong> ${solvedToday} / ${engagement.dailyTarget} target (${
-        engagement.dailyComplete ? 'hit!' : `${engagement.dailyRemaining} left`
-      })</span>`
+      `<span><strong>Today:</strong> ${solvedToday} / ${engagement.dailyTarget} target · <span class="time-left-pill">${escapeHtml(
+        engagement.dayTimeLeftLabel
+      )}</span></span>`
+    );
+    parts.push(
+      `<span><strong>Week:</strong> ${engagement.weekSolved} / ${engagement.weeklyTarget} · <span class="time-left-pill">${escapeHtml(
+        engagement.weekTimeLeftLabel
+      )}</span></span>`
     );
   } else {
     parts.push(`<span><strong>Today:</strong> ${solvedToday} problem(s) synced</span>`);
   }
   if (engagement?.streakAtRisk) {
     parts.push(
-      `<span class="badge warning">Protect ${engagement.currentStreak}d streak — solve 1 today</span>`
+      `<span class="badge warning">Protect ${engagement.currentStreak}d streak (${escapeHtml(
+        engagement.dayTimeLeftLabel
+      )})</span>`
     );
   }
   if (dueCount > 0) {
@@ -418,16 +435,24 @@ function renderOverviewActionStrip(overview, revList, retryQueue, calendar, enga
   document.getElementById('strip-mobile-sync-btn')?.addEventListener('click', () => switchTab('history'));
 }
 
-function renderWeeklyVelocityChart(velocity, weeklyTarget = 7) {
+function renderWeeklyVelocityChart(velocity, engagement = {}) {
   const chartEl = document.getElementById('weekly-velocity-chart');
   const metaEl = document.getElementById('velocity-meta');
   const deltaEl = document.getElementById('velocity-delta-badge');
   if (!chartEl) return;
 
+  const weeklyTarget = engagement.weeklyTarget || 7;
+  const weekTimeLeftLabel = engagement.weekTimeLeftLabel || '';
+  const paceNeeded = engagement.requiredDailyPaceForWeekly || 0;
+
   const maxCount = Math.max(1, weeklyTarget, ...velocity.weeks.map((w) => w.count));
-  const targetBottomPct = Math.min(95, Math.max(8, Math.round((weeklyTarget / maxCount) * 100)));
+  // .velocity-bar-track is 82px tall and sits 21px above bottom (16px label + 5px gap)
+  const targetLineBottomPx = 21 + Math.round((weeklyTarget / maxCount) * 82);
+
   if (metaEl) {
-    metaEl.textContent = `${velocity.totalInWindow} solved in last 8 weeks · Target: ${weeklyTarget}/wk`;
+    metaEl.textContent = `${velocity.totalInWindow} solved in last 8 weeks · ${
+      weekTimeLeftLabel || `Target: ${weeklyTarget}/wk`
+    }`;
   }
   if (deltaEl) {
     const sign = velocity.delta > 0 ? '+' : '';
@@ -443,18 +468,33 @@ function renderWeeklyVelocityChart(velocity, weeklyTarget = 7) {
     }`;
   }
 
+  const paceNote =
+    velocity.currentWeekCount >= weeklyTarget
+      ? 'Weekly goal hit ✓'
+      : paceNeeded > 0
+        ? `${engagement.weeklyRemaining} left · ~${paceNeeded}/day needed`
+        : `${engagement.weeklyRemaining ?? weeklyTarget} left`;
+
   chartEl.innerHTML = `
+    <div class="velocity-legend-row">
+      <span class="velocity-legend-goal"><span class="velocity-legend-swatch"></span>Goal: ${weeklyTarget}/wk</span>
+      <span class="velocity-legend-time">${escapeHtml(paceNote)}</span>
+    </div>
     <div class="velocity-bars">
-      <div class="velocity-target-line" style="bottom: calc(${targetBottomPct}% * 0.72 + 18px)"><span class="velocity-target-tag">Goal ${weeklyTarget}</span></div>
+      <div class="velocity-target-line" style="bottom: ${targetLineBottomPx}px"></div>
       ${velocity.weeks
         .map((w, idx) => {
-          const hPct = w.count > 0 ? Math.max(12, Math.round((w.count / maxCount) * 100)) : 4;
+          const hPct = w.count > 0 ? Math.max(8, Math.round((w.count / maxCount) * 100)) : 0;
           const isCurrent = idx === velocity.weeks.length - 1;
           return `
             <div class="velocity-col" title="Week of ${escapeHtml(w.label)}: ${w.count} solved (E:${w.easy} M:${w.medium} H:${w.hard})">
               <span class="velocity-count">${w.count}</span>
               <div class="velocity-bar-track">
-                <div class="velocity-bar-fill ${isCurrent ? 'is-current' : ''}" style="height:${hPct}%"></div>
+                ${
+                  w.count > 0
+                    ? `<div class="velocity-bar-fill ${isCurrent ? 'is-current' : ''}" style="height:${hPct}%"></div>`
+                    : ''
+                }
               </div>
               <span class="velocity-label">${escapeHtml(w.label)}</span>
             </div>`;
@@ -472,16 +512,19 @@ function renderTargetsAndMilestones(engagement) {
 
   if (targetsMeta) {
     targetsMeta.textContent = engagement.streakAtRisk
-      ? `Protect your ${engagement.currentStreak}d streak today · Next badge: ${engagement.nextStreakMilestone}d`
-      : `Next streak badge: ${engagement.nextStreakMilestone}d (${engagement.daysToStreakMilestone}d left)`;
+      ? `Protect your ${engagement.currentStreak}d streak (${engagement.dayTimeLeftLabel}) · Next badge: ${engagement.nextStreakMilestone}d`
+      : `${engagement.dayTimeLeftLabel} · ${engagement.weekTimeLeftLabel}`;
   }
 
   if (targetsWrap) {
     const rec = engagement.recommendedTarget;
-    const renderGoalBar = (label, current, target, pct, done, sub) => `
+    const renderGoalBar = (label, timePill, current, target, pct, done, sub) => `
       <div class="target-goal-item">
         <div class="target-goal-head">
-          <span>${escapeHtml(label)}</span>
+          <span class="target-goal-head-left">
+            <span>${escapeHtml(label)}</span>
+            ${timePill ? `<span class="time-left-pill">${escapeHtml(timePill)}</span>` : ''}
+          </span>
           <span><strong>${current} / ${target}</strong> ${
             done ? '<span class="badge success">Hit</span>' : `<span class="badge">${pct}%</span>`
           }</span>
@@ -490,38 +533,43 @@ function renderTargetsAndMilestones(engagement) {
         <div class="target-goal-sub">${escapeHtml(sub)}</div>
       </div>`;
 
+    const weeklyPaceSub = engagement.weeklyComplete
+      ? `Weekly volume target reached! Next streak badge: ${engagement.nextStreakMilestone}d (${engagement.daysToStreakMilestone}d left)`
+      : `${engagement.weeklyRemaining} more this week (~${engagement.requiredDailyPaceForWeekly}/day across ${engagement.activeWeekDaysLeft} day(s) left)`;
+
     targetsWrap.innerHTML = `
       ${renderGoalBar(
         'Daily Solve Target',
+        engagement.dayTimeLeftLabel,
         engagement.todaySolved,
         engagement.dailyTarget,
         engagement.dailyPercent,
         engagement.dailyComplete,
         engagement.dailyComplete
           ? 'Today’s target complete — keep the momentum going!'
-          : `${engagement.dailyRemaining} more problem(s) to hit today’s goal`
+          : `${engagement.dailyRemaining} more problem(s) before midnight`
       )}
       ${renderGoalBar(
         'Weekly Solve Target',
+        engagement.weekTimeLeftLabel,
         engagement.weekSolved,
         engagement.weeklyTarget,
         engagement.weeklyPercent,
         engagement.weeklyComplete,
-        engagement.weeklyComplete
-          ? 'Weekly volume target reached!'
-          : `${engagement.weeklyRemaining} more this week to hit ${engagement.weeklyTarget}`
+        weeklyPaceSub
       )}
       ${
         engagement.weeklyMediumHardTarget > 0
           ? renderGoalBar(
               'Weekly Medium / Hard Challenge',
+              engagement.weekTimeLeftLabel,
               engagement.weekMediumHardSolved,
               engagement.weeklyMediumHardTarget,
               engagement.weeklyMediumHardPercent,
               engagement.weeklyMediumHardComplete,
               engagement.weeklyMediumHardComplete
                 ? 'Weekly Medium/Hard quality challenge complete!'
-                : `${engagement.weeklyMediumHardRemaining} more Medium or Hard problem(s) this week`
+                : `${engagement.weeklyMediumHardRemaining} more Medium or Hard problem(s) before week ends`
             )
           : ''
       }
@@ -1120,10 +1168,10 @@ function renderHistorySection(problems) {
     const ghUrl = buildGitHubFileUrl(auth, p.latestFilePath);
     const repoPathHtml = p.latestFilePath
       ? ghUrl
-        ? `<a href="${escapeHtml(ghUrl)}" target="_blank" rel="noreferrer" class="repo-path-link" title="Open file on GitHub"><code>${escapeHtml(
+        ? `<a href="${escapeHtml(ghUrl)}" target="_blank" rel="noreferrer" class="repo-path-link" title="${escapeHtml(
             p.latestFilePath
-          )}</code></a>`
-        : `<code>${escapeHtml(p.latestFilePath)}</code>`
+          )}"><code>${escapeHtml(p.latestFilePath)}</code></a>`
+        : `<code title="${escapeHtml(p.latestFilePath)}">${escapeHtml(p.latestFilePath)}</code>`
       : '<code>-</code>';
     return `
         <tr>
@@ -1398,10 +1446,19 @@ function openDiffViewer(slug) {
 function renderRevisionsSection(revList) {
   const container = document.getElementById('revisions-list');
   const summaryEl = document.getElementById('revisions-summary-meta');
-  const dueCount = revList.filter((r) => r.isDue).length;
+  const dueItems = revList.filter((r) => r.isDue);
+  const reviewedItems = revList.filter((r) => !r.isDue);
+  const dueCount = dueItems.length;
+  const reviewedCount = reviewedItems.length;
+
+  const duePill = document.getElementById('rev-pill-due');
+  const reviewedPill = document.getElementById('rev-pill-reviewed');
+  if (duePill) duePill.textContent = `Due (${dueCount})`;
+  if (reviewedPill) reviewedPill.textContent = `Reviewed (${reviewedCount})`;
+
   if (summaryEl) {
     summaryEl.textContent = revList.length
-      ? `${revList.length} flagged · ${dueCount} due for review`
+      ? `${dueCount} due · ${reviewedCount} reviewed (${revList.length} total)`
       : 'Flag problems from History to schedule spaced review';
   }
 
@@ -1411,9 +1468,8 @@ function renderRevisionsSection(revList) {
   }
 
   const q = (document.getElementById('revision-search')?.value || '').toLowerCase();
-  const filtered = revList.filter((item) => {
-    if (activeRevisionFilter === 'due' && !item.isDue) return false;
-    if (activeRevisionFilter === 'reviewed' && item.isDue) return false;
+  const baseList = activeRevisionFilter === 'reviewed' ? reviewedItems : dueItems;
+  const filtered = baseList.filter((item) => {
     if (q) {
       const hay = `${item.number || ''} ${item.title || ''} ${item.primaryTopicLabel || ''} ${item.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1422,13 +1478,20 @@ function renderRevisionsSection(revList) {
   });
 
   if (!filtered.length) {
-    container.innerHTML = '<div class="panel-meta">No flagged revisions match your current filter.</div>';
+    if (!q && activeRevisionFilter === 'due' && dueCount === 0) {
+      container.innerHTML = `<div class="panel-meta">All caught up! <strong>0 due</strong> right now — ${reviewedCount} scheduled in <strong>Reviewed (${reviewedCount})</strong>.</div>`;
+    } else if (!q && activeRevisionFilter === 'reviewed' && reviewedCount === 0) {
+      container.innerHTML = `<div class="panel-meta">No reviewed problems scheduled yet — mark items reviewed in <strong>Due (${dueCount})</strong>.</div>`;
+    } else {
+      container.innerHTML = '<div class="panel-meta">No revisions match your search.</div>';
+    }
     return;
   }
 
   container.innerHTML = filtered
-    .map(
-      (item) => `
+    .map((item) => {
+      const nextDays = Math.min(30, (item.reviewCount || 0) * 3 + 3);
+      return `
     <div class="revision-card">
       <div class="panel-head" style="margin-bottom:0">
         <div>
@@ -1438,22 +1501,30 @@ function renderRevisionsSection(revList) {
           <span class="badge ${item.isDue ? 'warning' : 'success'}">${
         item.isDue
           ? 'Due for review'
-          : `Next: ${new Date(item.nextReviewAt).toLocaleDateString()}`
+          : `Reviewed · Next: ${new Date(item.nextReviewAt).toLocaleDateString()}`
       }</span>
           <span class="badge">Reviews: ${item.reviewCount || 0}</span>
         </div>
         <div class="action-btn-group">
           <a class="btn btn-secondary btn-xs" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer">Open on LeetCode</a>
           <button class="btn btn-secondary btn-xs rev-view-code-btn" data-slug="${escapeHtml(item.slug)}" type="button">View Code</button>
-          <button class="btn btn-primary btn-xs mark-reviewed-btn" data-slug="${escapeHtml(item.slug)}" type="button">Mark Reviewed (+3d)</button>
+          ${
+            item.isDue
+              ? `<button class="btn btn-primary btn-xs mark-reviewed-btn" data-slug="${escapeHtml(
+                  item.slug
+                )}" type="button">Mark Reviewed (+${nextDays}d)</button>`
+              : `<button class="btn btn-secondary btn-xs mark-due-btn" data-slug="${escapeHtml(
+                  item.slug
+                )}" type="button">Mark Due</button>`
+          }
           <button class="btn btn-danger btn-xs unflag-rev-btn" data-slug="${escapeHtml(item.slug)}" type="button">Remove</button>
         </div>
       </div>
       <textarea class="revision-notes" data-slug="${escapeHtml(item.slug)}" placeholder="Write key intuition, edge cases, or complexity notes...">${escapeHtml(
         item.notes
       )}</textarea>
-    </div>`
-    )
+    </div>`;
+    })
     .join('');
 
   container.querySelectorAll('.revision-notes').forEach((ta) => {
@@ -1481,7 +1552,18 @@ function renderRevisionsSection(revList) {
         lastReviewedAt: new Date().toISOString(),
         nextReviewAt,
       });
-      showToast(`Scheduled next review in ${nextDays} days`);
+      showToast(`Moved to Reviewed — next review in ${nextDays} days`);
+      await loadState();
+    });
+  });
+
+  container.querySelectorAll('.mark-due-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const slug = btn.dataset.slug;
+      await storage.updateRevision(slug, {
+        nextReviewAt: new Date(Date.now() - 1000).toISOString(),
+      });
+      showToast('Moved back to Due');
       await loadState();
     });
   });
@@ -1547,8 +1629,8 @@ function renderErrorsAndLogs(retryQueue, syncLogs) {
             ? `<span class="panel-meta">Next auto-retry: ${escapeHtml(new Date(item.nextRetryAt).toLocaleString())}</span>`
             : '';
         return `
-      <div class="perf-item">
-        <div>
+      <div class="retry-item-card">
+        <div class="retry-item-meta">
           <strong>${escapeHtml(item.submission?.title || item.key)}</strong>
           <div class="panel-meta">${escapeHtml(item.lastError)} (Attempts: ${item.attempts})</div>
           ${retryMeta}
@@ -1756,7 +1838,7 @@ function bindEvents() {
 
   document.querySelectorAll('#revision-filter-pills .filter-pill').forEach((pill) => {
     pill.addEventListener('click', () => {
-      activeRevisionFilter = pill.dataset.revFilter || 'all';
+      activeRevisionFilter = pill.dataset.revFilter === 'reviewed' ? 'reviewed' : 'due';
       document.querySelectorAll('#revision-filter-pills .filter-pill').forEach((p) => {
         p.classList.toggle('active', p === pill);
       });
@@ -2322,3 +2404,17 @@ window.addEventListener('hashchange', () => {
 
 bindEvents();
 loadState();
+
+// Keep day/week countdown timers fresh while Dashboard remains open
+setInterval(() => {
+  if (!cachedState || document.hidden) return;
+  const activeTag = document.activeElement?.tagName;
+  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+  const { overview, calendar, velocity, revList, engagement } = buildDashboardMetrics(cachedState);
+  document.getElementById('kpi-longest-streak').textContent = engagement.streakAtRisk
+    ? `Longest: ${calendar.longestStreak}d · ${engagement.dayTimeLeftLabel}`
+    : `Longest: ${calendar.longestStreak}d · Next: ${engagement.nextStreakMilestone}d`;
+  renderOverviewActionStrip(overview, revList, cachedState.retryQueue, calendar, engagement);
+  renderWeeklyVelocityChart(velocity, engagement);
+  renderTargetsAndMilestones(engagement);
+}, 60000);

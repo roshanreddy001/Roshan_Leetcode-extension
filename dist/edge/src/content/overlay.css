@@ -4,73 +4,110 @@
   bottom: 78px;
   z-index: 2147483000;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: #e2e8f0;
-  --lcas-bg: rgba(11, 17, 32, 0.94);
-  --lcas-surface: #19243b;
-  --lcas-border: rgba(148, 163, 184, 0.24);
-  --lcas-text: #f8fafc;
-  --lcas-muted: #94a3b8;
-  --lcas-accent: #22c55e;
-  --lcas-info: #38bdf8;
+  color: #ffffff;
+  --lcas-bg: rgba(0, 0, 0, 0.96);
+  --lcas-surface: #071912;
+  --lcas-border: rgba(0, 230, 118, 0.42);
+  --lcas-text: #ffffff;
+  --lcas-muted: #cbd5e1;
+  --lcas-accent: #00e676;
+  --lcas-info: #00e5ff;
 }
 
 #lc-autosync-pill-root[data-palette="indigo"] {
-  --lcas-bg: rgba(13, 16, 38, 0.94);
-  --lcas-surface: #1c224a;
+  --lcas-bg: rgba(0, 0, 0, 0.96);
+  --lcas-surface: #0b0e24;
+  --lcas-border: rgba(129, 140, 248, 0.44);
   --lcas-accent: #818cf8;
   --lcas-info: #22d3ee;
 }
 
 #lc-autosync-pill-root[data-palette="ocean"] {
-  --lcas-bg: rgba(9, 25, 34, 0.94);
-  --lcas-surface: #153140;
+  --lcas-bg: rgba(0, 0, 0, 0.96);
+  --lcas-surface: #04191e;
+  --lcas-border: rgba(45, 212, 191, 0.44);
   --lcas-accent: #2dd4bf;
   --lcas-info: #38bdf8;
 }
 
 #lc-autosync-pill-root[data-palette="sunset"] {
-  --lcas-bg: rgba(27, 18, 13, 0.94);
-  --lcas-surface: #312117;
-  --lcas-accent: #f59e0b;
-  --lcas-info: #fb7185;
+  --lcas-bg: rgba(0, 0, 0, 0.96);
+  --lcas-surface: #1a0d04;
+  --lcas-border: rgba(255, 171, 0, 0.44);
+  --lcas-accent: #ffab00;
+  --lcas-info: #ff5277;
 }
 
 #lc-autosync-pill-root[data-palette="rose"] {
-  --lcas-bg: rgba(29, 14, 30, 0.94);
-  --lcas-surface: #351b38;
-  --lcas-accent: #f472b6;
-  --lcas-info: #a78bfa;
+  --lcas-bg: rgba(0, 0, 0, 0.96);
+  --lcas-surface: #1b0614;
+  --lcas-border: rgba(255, 77, 148, 0.44);
+  --lcas-accent: #ff4d94;
+  --lcas-info: #c084fc;
 }
 
+#lc-autosync-pill-root[data-palette="nord"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #051424; --lcas-border: rgba(0, 212, 255, 0.44); --lcas-accent: #00d4ff; --lcas-info: #2dd4bf; }
+#lc-autosync-pill-root[data-palette="sage"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #051a12; --lcas-border: rgba(16, 232, 152, 0.44); --lcas-accent: #10e898; --lcas-info: #38bdf8; }
+#lc-autosync-pill-root[data-palette="catppuccin"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #110822; --lcas-border: rgba(192, 132, 252, 0.44); --lcas-accent: #c084fc; --lcas-info: #38bdf8; }
+#lc-autosync-pill-root[data-palette="everforest"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #07190a; --lcas-border: rgba(132, 255, 51, 0.44); --lcas-accent: #84ff33; --lcas-info: #22d3ee; }
+#lc-autosync-pill-root[data-palette="tokyo"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #060e26; --lcas-border: rgba(59, 158, 255, 0.44); --lcas-accent: #3b9eff; --lcas-info: #c084fc; }
+#lc-autosync-pill-root[data-palette="gruvbox"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #1c0b04; --lcas-border: rgba(255, 123, 28, 0.44); --lcas-accent: #ff7b1c; --lcas-info: #fbbf24; }
+#lc-autosync-pill-root[data-palette="dracula"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #150724; --lcas-border: rgba(232, 121, 249, 0.44); --lcas-accent: #e879f9; --lcas-info: #ff4da6; }
+#lc-autosync-pill-root[data-palette="solarized"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #041820; --lcas-border: rgba(0, 229, 255, 0.44); --lcas-accent: #00e5ff; --lcas-info: #60a5fa; }
+#lc-autosync-pill-root[data-palette="lavender"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #100926; --lcas-border: rgba(167, 139, 250, 0.44); --lcas-accent: #a78bfa; --lcas-info: #f472b6; }
+#lc-autosync-pill-root[data-palette="sand"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #1c050a; --lcas-border: rgba(255, 71, 105, 0.44); --lcas-accent: #ff4769; --lcas-info: #fbbf24; }
+#lc-autosync-pill-root[data-palette="cobalt"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #051129; --lcas-border: rgba(59, 130, 246, 0.44); --lcas-accent: #3b82f6; --lcas-info: #22d3ee; }
+#lc-autosync-pill-root[data-palette="pine"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #041918; --lcas-border: rgba(20, 241, 217, 0.44); --lcas-accent: #14f1d9; --lcas-info: #c084fc; }
+#lc-autosync-pill-root[data-palette="cherry"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #1c0512; --lcas-border: rgba(255, 46, 126, 0.44); --lcas-accent: #ff2e7e; --lcas-info: #fb7185; }
+#lc-autosync-pill-root[data-palette="slate"] { --lcas-bg: rgba(0, 0, 0, 0.98); --lcas-surface: #0e0e11; --lcas-border: rgba(255, 255, 255, 0.36); --lcas-accent: #ffffff; --lcas-info: #38bdf8; }
+#lc-autosync-pill-root[data-palette="amberwood"] { --lcas-bg: rgba(0, 0, 0, 0.96); --lcas-surface: #191202; --lcas-border: rgba(255, 214, 10, 0.44); --lcas-accent: #ffd60a; --lcas-info: #fb923c; }
+
 #lc-autosync-pill-root.lcas-theme-light {
-  color: #0f172a;
-  --lcas-bg: rgba(255, 255, 255, 0.96);
-  --lcas-surface: #f1f5f9;
-  --lcas-border: rgba(15, 23, 42, 0.14);
-  --lcas-text: #0f172a;
-  --lcas-muted: #64748b;
-  --lcas-accent: #16a34a;
+  color: #020617;
+  --lcas-bg: rgba(255, 255, 255, 0.98);
+  --lcas-surface: #ecfdf5;
+  --lcas-border: rgba(2, 6, 23, 0.18);
+  --lcas-text: #020617;
+  --lcas-muted: #334155;
+  --lcas-accent: #059669;
+  --lcas-info: #0284c7;
 }
 
 #lc-autosync-pill-root.lcas-theme-light[data-palette="indigo"] {
-  --lcas-surface: #f4f5ff;
-  --lcas-accent: #4f46e5;
+  --lcas-surface: #eef2ff;
+  --lcas-accent: #4338ca;
 }
 
 #lc-autosync-pill-root.lcas-theme-light[data-palette="ocean"] {
-  --lcas-surface: #f1fbfb;
-  --lcas-accent: #0d9488;
+  --lcas-surface: #ecfeff;
+  --lcas-accent: #0f766e;
 }
 
 #lc-autosync-pill-root.lcas-theme-light[data-palette="sunset"] {
-  --lcas-surface: #fef8f2;
+  --lcas-surface: #fffbeb;
   --lcas-accent: #d97706;
 }
 
 #lc-autosync-pill-root.lcas-theme-light[data-palette="rose"] {
-  --lcas-surface: #fef5fa;
-  --lcas-accent: #db2777;
+  --lcas-surface: #fdf2f8;
+  --lcas-accent: #be185d;
 }
+
+#lc-autosync-pill-root.lcas-theme-light[data-palette="nord"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #eff6ff; --lcas-accent: #0369a1; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="sage"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #ecfdf5; --lcas-accent: #047857; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="catppuccin"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #f5f3ff; --lcas-accent: #6d28d9; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="everforest"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #f0fdf4; --lcas-accent: #15803d; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="tokyo"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #eff6ff; --lcas-accent: #1d4ed8; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="gruvbox"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #fff7ed; --lcas-accent: #c2410c; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="dracula"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #faf5ff; --lcas-accent: #7e22ce; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="solarized"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #ecfeff; --lcas-accent: #0e7490; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="lavender"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #f5f3ff; --lcas-accent: #5b21b6; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="sand"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #fff1f2; --lcas-accent: #be123c; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="cobalt"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #eff6ff; --lcas-accent: #1e40af; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="pine"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #f0fdfa; --lcas-accent: #0f766e; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="cherry"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #fdf2f8; --lcas-accent: #9d174d; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="slate"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #f4f4f5; --lcas-accent: #09090b; }
+#lc-autosync-pill-root.lcas-theme-light[data-palette="amberwood"] { --lcas-bg: rgba(255, 255, 255, 0.98); --lcas-surface: #fefce8; --lcas-accent: #a16207; }
 
 #lc-autosync-pill-root .lcas-card {
   width: 278px;

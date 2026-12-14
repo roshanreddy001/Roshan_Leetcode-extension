@@ -47,14 +47,14 @@
       <div class="target-rows">
         <div class="target-row">
           <div class="target-row-head">
-            <span>Today</span>
+            <span id="popup-daily-label">Today</span>
             <strong id="popup-daily-text">0 / 1</strong>
           </div>
           <div class="target-track"><div class="target-fill" id="popup-daily-fill"></div></div>
         </div>
         <div class="target-row">
           <div class="target-row-head">
-            <span>This Week</span>
+            <span id="popup-weekly-label">This Week</span>
             <strong id="popup-weekly-text">0 / 7</strong>
           </div>
           <div class="target-track"><div class="target-fill" id="popup-weekly-fill"></div></div>
@@ -98,7 +98,10 @@
     </section>
 
     <div class="popup-theme-bar" aria-label="Theme and color palette">
-      <div id="popup-palette-dots" class="popup-palette-dots"></div>
+      <div class="popup-palette-picker">
+        <span id="popup-palette-swatch" class="popup-palette-swatch" aria-hidden="true"></span>
+        <select id="popup-palette-select" class="popup-palette-select" aria-label="Color palette"></select>
+      </div>
       <button id="popup-mode-btn" class="popup-mode-btn" type="button">Light Mode</button>
     </div>
   </div>

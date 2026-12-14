@@ -69,15 +69,26 @@ describe('Cross-Browser Build & Manifest Validation', () => {
     }
   });
 
-  it('defines all 5 curated color palettes with distinct dark and light mode tokens', () => {
-    assert.equal(THEME_PALETTES.length, 5);
+  it('defines all 20 curated color palettes with distinct dark and light mode tokens', () => {
+    assert.equal(THEME_PALETTES.length, 20);
     const themesCss = fs.readFileSync(path.join(ROOT, 'src/shared/themes.css'), 'utf8');
+    const overlayCss = fs.readFileSync(path.join(ROOT, 'src/content/overlay.css'), 'utf8');
     for (const p of THEME_PALETTES) {
       assert.ok(themesCss.includes(`body[data-palette="${p.id}"]`), `Missing dark rule for ${p.id}`);
       assert.ok(
         themesCss.includes(`body.theme-light[data-palette="${p.id}"]`),
         `Missing light rule for ${p.id}`
       );
+      if (p.id !== 'emerald') {
+        assert.ok(
+          overlayCss.includes(`#lc-autosync-pill-root[data-palette="${p.id}"]`),
+          `Missing overlay dark rule for ${p.id}`
+        );
+        assert.ok(
+          overlayCss.includes(`#lc-autosync-pill-root.lcas-theme-light[data-palette="${p.id}"]`),
+          `Missing overlay light rule for ${p.id}`
+        );
+      }
       assert.notEqual(p.dark.bg, p.light.bg);
       assert.notEqual(p.dark.accent, p.light.accent);
     }

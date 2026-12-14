@@ -20,23 +20,24 @@ function applyPopupTheme(settings = {}) {
   if (modeBtn) {
     modeBtn.textContent = mode === 'light' ? 'Dark Mode' : 'Light Mode';
   }
-  const dotsEl = document.getElementById('popup-palette-dots');
-  if (dotsEl) {
-    dotsEl.innerHTML = THEME_PALETTES.map((p) => {
-      const shade = p[mode];
-      return `<button type="button" class="popup-palette-dot ${
-        p.id === palette ? 'active' : ''
-      }" data-palette-id="${p.id}" title="${escapeHtml(p.name)}" aria-label="${escapeHtml(
-        p.name
-      )}" style="background: linear-gradient(135deg, ${shade.accent}, ${shade.secondary})"></button>`;
-    }).join('');
-    dotsEl.querySelectorAll('.popup-palette-dot').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const nextPalette = btn.dataset.paletteId;
-        const updated = await storage.updateSettings({ themePalette: nextPalette });
+  const currentObj = THEME_PALETTES.find((p) => p.id === palette) || THEME_PALETTES[0];
+  const swatchEl = document.getElementById('popup-palette-swatch');
+  if (swatchEl && currentObj) {
+    const shade = currentObj[mode];
+    swatchEl.style.background = `linear-gradient(135deg, ${shade.accent}, ${shade.secondary})`;
+  }
+  const selectEl = document.getElementById('popup-palette-select');
+  if (selectEl) {
+    if (selectEl.options.length !== THEME_PALETTES.length) {
+      selectEl.innerHTML = THEME_PALETTES.map(
+        (p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`
+      ).join('');
+      selectEl.onchange = async () => {
+        const updated = await storage.updateSettings({ themePalette: selectEl.value });
         applyPopupTheme(updated);
-      });
-    });
+      };
+    }
+    selectEl.value = palette;
   }
 }
 
@@ -92,6 +93,17 @@ async function initPopup() {
     overview: stats,
     revisions,
   });
+  const dailyLbl = document.getElementById('popup-daily-label');
+  const weeklyLbl = document.getElementById('popup-weekly-label');
+  if (dailyLbl) {
+    dailyLbl.textContent = `Today (${engagement.hoursLeftToday}h ${engagement.minutesLeftToday}m)`;
+  }
+  if (weeklyLbl) {
+    weeklyLbl.textContent =
+      engagement.daysLeftInWeek > 0
+        ? `Week (${engagement.daysLeftInWeek}d ${engagement.hoursLeftInWeek}h)`
+        : `Week (${engagement.hoursLeftInWeek}h ${engagement.minutesLeftToday}m)`;
+  }
   document.getElementById('popup-daily-text').textContent = `${engagement.todaySolved} / ${engagement.dailyTarget}`;
   document.getElementById('popup-weekly-text').textContent = `${engagement.weekSolved} / ${engagement.weeklyTarget}`;
   document.getElementById('popup-daily-fill').style.width = `${engagement.dailyPercent}%`;
@@ -126,8 +138,7 @@ async function initPopup() {
   const revItems = buildRevisionList(submissions, revisions);
   const dueCount = revItems.filter((r) => r.isDue).length;
   const revBtn = document.getElementById('open-revisions-btn');
-  document.getElementById('popup-rev-count').textContent =
-    dueCount > 0 ? `${dueCount} due` : String(revItems.length);
+  document.getElementById('popup-rev-count').textContent = `${dueCount} due`;
   if (dueCount > 0) revBtn?.classList.add('has-due');
 
   revBtn?.addEventListener('click', async () => {

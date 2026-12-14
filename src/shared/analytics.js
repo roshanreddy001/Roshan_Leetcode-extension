@@ -973,6 +973,35 @@ export function computeEngagementProgress({
 
   const allTargetsComplete = dailyComplete && weeklyComplete && weeklyMediumHardComplete;
 
+  // Live remaining time for current day (until local midnight) and current week (Sun-Sat)
+  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const msLeftToday = Math.max(0, endOfDay.getTime() - now.getTime());
+  const hoursLeftToday = Math.floor(msLeftToday / 3600000);
+  const minutesLeftToday = Math.floor((msLeftToday % 3600000) / 60000);
+  const dayTimeLeftLabel =
+    hoursLeftToday > 0 ? `${hoursLeftToday}h ${minutesLeftToday}m left today` : `${minutesLeftToday}m left today`;
+
+  const daysUntilSaturday = 6 - now.getDay();
+  const endOfWeek = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + daysUntilSaturday,
+    23,
+    59,
+    59,
+    999
+  );
+  const msLeftInWeek = Math.max(0, endOfWeek.getTime() - now.getTime());
+  const daysLeftInWeek = Math.floor(msLeftInWeek / 86400000);
+  const hoursLeftInWeek = Math.floor((msLeftInWeek % 86400000) / 3600000);
+  const weekTimeLeftLabel =
+    daysLeftInWeek > 0
+      ? `${daysLeftInWeek}d ${hoursLeftInWeek}h left in week`
+      : `${hoursLeftInWeek}h ${minutesLeftToday}m left in week`;
+  const activeWeekDaysLeft = daysLeftInWeek + 1;
+  const requiredDailyPaceForWeekly =
+    weeklyRemaining > 0 ? Math.ceil(weeklyRemaining / Math.max(1, activeWeekDaysLeft)) : 0;
+
   const currentStreak = cal.currentStreak || 0;
   const longestStreak = cal.longestStreak || 0;
   const streakAtRisk = currentStreak > 0 && todaySolved === 0;
@@ -1152,6 +1181,14 @@ export function computeEngagementProgress({
     weeklyMediumHardRemaining,
     weeklyMediumHardComplete,
     allTargetsComplete,
+    hoursLeftToday,
+    minutesLeftToday,
+    dayTimeLeftLabel,
+    daysLeftInWeek,
+    hoursLeftInWeek,
+    weekTimeLeftLabel,
+    activeWeekDaysLeft,
+    requiredDailyPaceForWeekly,
     currentStreak,
     longestStreak,
     streakAtRisk,

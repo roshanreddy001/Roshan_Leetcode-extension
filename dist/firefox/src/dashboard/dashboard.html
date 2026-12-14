@@ -150,7 +150,10 @@
             <span>Sync from GitHub</span>
           </button>
           <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
-          <div id="topbar-palette-dots" class="topbar-palette-dots" role="group" aria-label="Color palette"></div>
+          <div class="topbar-palette-picker">
+            <span id="topbar-palette-swatch" class="palette-swatch-live" aria-hidden="true"></span>
+            <select id="topbar-palette-select" class="input topbar-palette-select" aria-label="Color palette"></select>
+          </div>
           <button id="theme-toggle-btn" class="btn btn-secondary" type="button">Light Mode</button>
         </div>
       </header>
@@ -170,20 +173,17 @@
           <div class="kpi-card kpi-easy">
             <span class="kpi-label">Easy</span>
             <span class="kpi-value" id="kpi-easy">0</span>
-            <span class="kpi-sub" id="kpi-easy-pct">0%</span>
-            <div class="kpi-mini-bar"><div class="kpi-mini-fill easy" id="kpi-easy-bar"></div></div>
+            <span class="kpi-sub" id="kpi-easy-pct">0% Easy questions solved till now</span>
           </div>
           <div class="kpi-card kpi-medium">
             <span class="kpi-label">Medium</span>
             <span class="kpi-value" id="kpi-medium">0</span>
-            <span class="kpi-sub" id="kpi-medium-pct">0%</span>
-            <div class="kpi-mini-bar"><div class="kpi-mini-fill medium" id="kpi-medium-bar"></div></div>
+            <span class="kpi-sub" id="kpi-medium-pct">0% Medium questions solved till now</span>
           </div>
           <div class="kpi-card kpi-hard">
             <span class="kpi-label">Hard</span>
             <span class="kpi-value" id="kpi-hard">0</span>
-            <span class="kpi-sub" id="kpi-hard-pct">0%</span>
-            <div class="kpi-mini-bar"><div class="kpi-mini-fill hard" id="kpi-hard-bar"></div></div>
+            <span class="kpi-sub" id="kpi-hard-pct">0% Hard questions solved till now</span>
           </div>
           <div class="kpi-card kpi-streak">
             <span class="kpi-label">Current Streak</span>
@@ -375,7 +375,9 @@
             <button id="scan-missed-btn" class="btn btn-secondary" type="button">Scan Date(s)</button>
             <button id="import-missed-btn" class="btn btn-primary" type="button">Import Missed to GitHub</button>
           </div>
-          <div id="missed-preview-list" class="missed-preview-list"></div>
+          <div id="missed-preview-list" class="missed-preview-list">
+            <div class="panel-meta">Select a date range and click <strong>Scan Date(s)</strong> to preview accepted LeetCode submissions.</div>
+          </div>
         </div>
 
         <div class="panel">
@@ -452,9 +454,8 @@
             <div class="filters-row">
               <input id="revision-search" type="search" class="input" placeholder="Search flagged problems..." />
               <div id="revision-filter-pills" class="tier-filter-pills" style="margin-bottom:0">
-                <button type="button" class="filter-pill active" data-rev-filter="all">All</button>
-                <button type="button" class="filter-pill" data-rev-filter="due">Due Now</button>
-                <button type="button" class="filter-pill" data-rev-filter="reviewed">Reviewed</button>
+                <button type="button" class="filter-pill active" id="rev-pill-due" data-rev-filter="due">Due (0)</button>
+                <button type="button" class="filter-pill" id="rev-pill-reviewed" data-rev-filter="reviewed">Reviewed (0)</button>
               </div>
             </div>
           </div>
@@ -589,8 +590,8 @@
             <div class="theme-appearance-box">
               <div class="theme-appearance-head">
                 <div>
-                  <strong>Appearance &amp; Color Palettes (5 Dual-Mode Themes)</strong>
-                  <div class="panel-meta">Each palette adapts cleanly between Dark Mode and Light Mode across Dashboard, Popup, and LeetCode Pill</div>
+                  <strong>Appearance &amp; Color Palettes (20 Eye-Care Dual-Mode Themes)</strong>
+                  <div class="panel-meta">Balanced low-strain shades tuned for both Dark Mode and Light Mode across Dashboard, Popup, and LeetCode Pill</div>
                 </div>
                 <div class="mode-switch-group" role="group" aria-label="Theme mode">
                   <button type="button" class="mode-switch-btn" id="mode-dark-btn">Dark Mode</button>

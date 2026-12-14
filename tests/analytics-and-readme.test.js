@@ -248,6 +248,12 @@ describe('Analytics, Diff Engine & README Generator', () => {
     assert.equal(atRisk.todaySolved, 0);
     assert.equal(atRisk.dailyRemaining, 1);
     assert.equal(atRisk.dailyComplete, false);
+    assert.equal(atRisk.hoursLeftToday, 9);
+    assert.equal(atRisk.minutesLeftToday, 59);
+    assert.equal(atRisk.dayTimeLeftLabel, '9h 59m left today');
+    assert.equal(atRisk.daysLeftInWeek, 2); // Thu Dec 10 -> Fri + Sat left
+    assert.equal(atRisk.weekTimeLeftLabel, '2d 9h left in week');
+    assert.equal(atRisk.requiredDailyPaceForWeekly, 1);
     assert.equal(atRisk.weekSolved, 2);
     assert.equal(atRisk.weeklyRemaining, 1);
     assert.equal(atRisk.weekMediumHardSolved, 1);
